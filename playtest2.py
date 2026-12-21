@@ -1,0 +1,91 @@
+# Checks for the version 2 features. The original 120 checks stay in playtest.py: python3 playtest.py && python3 playtest2.py
+from playwright.sync_api import sync_playwright
+import os, json
+URL = 'file://' + os.path.abspath('index.html')
+ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+V1 = {'ch': 3, 'paper': 6, 'mark': 5, 'marbles': [0, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 1, 2], 'cat': True, 'best': 2350, 'runBest': 1750, 'runCaught': 21,
+      'stickers': ['kite1', 'kite2', 'cat', 'goal'], 'flutters': 4, 'art': '', 'useArt': False}  # a real version 1 save, as the old game wrote it
+
+GAME = r'''
+()=>{ const k=kite,{G,P,cam,keys}=k,C=k.C,$=k.$,log=[],dt=1/30; let sim=0;
+const ok=(c,m)=>{log.push((c?'ok   ':'FAIL ')+m)};
+const tick=()=>{k.step(dt);sim+=dt;if(![P.pos.x,P.pos.y,C.f.y,C.f.z].every(Number.isFinite))throw Error('NaN')};
+const run=s=>{for(let i=0;i<s/dt;i++)tick()};
+const D=C.duel,F=C.f;
+// a simple pilot: sweep side to side, stay up, tug now and then (the same pilot the battle balance test uses)
+const fly=(max)=>{let s=0,dir=1;while(G.state==='duel'&&s<max){keys.clear();if(F.z<-66)dir=-1;if(F.z>-51)dir=1;keys.add(dir>0?'KeyD':'KeyA');if(F.y<19)keys.add('KeyW');if(Math.random()<.04)k.use(true);tick();k.use(false);s+=dt}keys.clear();return s};
+
+// free battle is unchanged: no festival rival, normal wind
+k.reset(4); tick(); $('tie').click(); tick(); ok(G.state==='duel'&&D.rival===null,'free battle still starts without a rival');
+
+// the festival ladder
+k.progress.fest=0; k.progress.trophies=[]; k.openFest(true); const rows=[...$('ladder').children];
+ok(rows.length===5&&!rows[0].querySelector('button').disabled&&rows[1].querySelector('button').disabled,'ladder: 5 rivals, only Omid open'); k.openFest(false);
+const res=[]; for(let i=0;i<5;i++){ let wins=0,tries=0,secs=[]; for(let n=0;n<4;n++){ G.mode={fest:i}; k.reset(4); tick(); if(!n&&!i) ok($('papers').children.length===13&&$('marks').children.length===10,'bench has 13 papers and 10 marks'); $('tie').click(); tick();
+   if(n===0) ok(D.rival===i&&$('goal').textContent.includes(C.FEST[i].name),'match against '+C.FEST[i].name+' starts');
+   const s=fly(300); tries++; secs.push(s.toFixed(0)); run(3); if(D.won)wins++ }
+ res.push(C.FEST[i].name+' '+wins+'/'+tries+' ('+secs.join(',')+' s)'); }
+ok(true,'pilot results per rival: '+res.join('; '));
+// rivals use only one kite at a time and stay inside the sky
+{ G.mode={fest:2}; k.reset(4); tick(); $('tie').click(); let out=0,many=0; for(let i=0;i<30*40;i++){keys.clear();tick(); const on=C.rivals.filter(r=>r.on&&!r.fall); if(on.length>1)many++; for(const r of on) if(!Number.isFinite(r.y)||r.y<13||r.y>27)out++ } ok(many===0&&out===0,'one rival at a time, always in the sky ('+many+', '+out+')'); }
+// winning, by force where the pilot cannot: progress, unlock, chase, trophy
+k.progress.fest=0; G.mode={fest:0}; k.reset(4); tick(); $('tie').click(); tick(); D.cuts=C.FEST[0].need-1; const r=C.rivals[0]; let n=0; while(!r.on&&n++<200)tick(); r.hp=0; F.vz=12; F.vy=0;
+for(let i=0;i<60&&!D.won;i++){ r.y=F.y; r.z=F.z; tick() } if(!D.won){ D.cuts=C.FEST[0].need; D.won=true; D.over=.1 } run(3);
+ok(G.state==='end'&&k.progress.fest>=1,'beating Omid saves festival progress '+k.progress.fest); ok($('again').textContent==='Chase the kite','end offers the chase');
+$('again').click(); tick(); ok(G.ch===5&&G.state==='run'&&k.Run.state.round===1,'the chase starts with one kite');
+const S=k.Run.state; n=0; while(G.state==='run'&&n++<30*60){ const c=S.cur; if(c&&c.phase==='fall'&&c.t>.2){ const g=k.groundAt(c.land.x,c.land.z)??c.ground; P.pos.set(c.land.x,g,c.land.z); P.vx=P.vz=0; if(c.y-g<3.3&&!P.hop)k.T.jump() } tick() }
+ok(k.progress.trophies.includes(0),'caught kite becomes a trophy'); ok($('again').textContent==='Next: Nilab','next rival offered');
+run(.5); ok(k.Roof.kites[0].visible&&k.Roof.lanterns[0].visible,'trophy kite and lantern on the roof'); ok(k.Roof.beads.count===k.progress.marbles.length,'marble jar matches marbles '+k.Roof.beads.count);
+$('again').click(); tick(); ok(G.mode.fest===1&&G.state==='make','next button opens the bench for Nilab');
+// the prize paper unlocks
+ok(!$('papers').children[8].disabled&&$('papers').children[9].disabled,'Flame paper unlocked, Indigo still locked');
+// a lost chase still keeps the win
+G.mode={chase:1}; k.reset(5); tick(); n=0; while(G.state==='run'&&n++<30*90)tick(); ok(!k.progress.trophies.includes(1)&&$('again').textContent.startsWith('Next'),'lost chase: no trophy, on to the next rival');
+// daily challenge: same date, same challenge
+const d1=k.dailyFor(new Date(2027,0,5)),d2=k.dailyFor(new Date(2027,0,5)),d3=k.dailyFor(new Date(2027,0,6));
+ok(JSON.stringify(d1)===JSON.stringify(d2),'daily is the same for the same date: '+d1.text); ok(d1.day!==d3.day,'and changes with the date: '+d3.text);
+const kinds=new Set(); for(let i=0;i<60;i++)kinds.add(k.dailyFor(new Date(2027,0,1+i)).ch); ok(kinds.size===2,'daily rotates between running and battle');
+// seeded running gives the same kites
+const firstKites=()=>{ const m=[...Array(60)].map((_,i)=>k.dailyFor(new Date(2027,0,1+i))).find(m=>m.ch===5); G.mode=m; k.reset(5); P.pos.set(0,0,6.4); const out=[]; let n=0; while(out.length<3&&n++<30*90){ tick(); const c=S.cur; if(c&&!out.includes(c.s.toFixed(3)))out.push(c.s.toFixed(3)) } return [m,out.join()] };
+const [m,a]=firstKites(),[,b]=firstKites(); ok(a===b,'daily kites land in the same places: '+a);
+G.mode=m; k.reset(5); n=0; while(G.state==='run'&&n++<30*200){ const c=S.cur; if(c&&c.phase==='fall'&&c.t>.2){ const g=k.groundAt(c.land.x,c.land.z)??c.ground; P.pos.set(c.land.x,g,c.land.z); P.vx=P.vz=0; if(c.y-g<3.3&&!P.hop)k.T.jump() } tick() }
+ok(k.progress.daily===m.day,'daily done is saved '+k.progress.daily);
+// stickers and journal
+k.progress.fest=5; run(1); ok(['fest1','champion','trophy','daily'].every(i=>k.X.owned.has(i)),'festival stickers awarded');
+k.X.openJournal(true); ok($('stickers').children.length===18&&$('stickers2').children.length===4&&$('kiteGallery').children.length===18,'journal: 18 + 4 stickers, 18 kites'); k.X.openJournal(false);
+// the save on disk
+const saved=JSON.parse(localStorage.getItem('kite-hill')); ok(saved.v===2&&saved.fest===5&&Array.isArray(saved.trophies)&&saved.daily===m.day,'save on disk is version 2');
+return log }'''
+
+MIGRATE = r'''()=>{ const p=kite.progress; kite.save(); return { p:JSON.parse(JSON.stringify(p)), disk:JSON.parse(localStorage.getItem('kite-hill')) } }'''
+
+with sync_playwright() as pw:
+    b = pw.chromium.launch(args=ARGS); errs = []; log = []
+    def page(save):
+        pg = b.new_context(viewport={'width': 640, 'height': 360}).new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+        if save is not None: pg.add_init_script('if (!sessionStorage.done) { localStorage.setItem("kite-hill", %s); sessionStorage.done = 1 }' % json.dumps(save))
+        pg.goto(URL + '#test'); pg.wait_for_function('window.kite', timeout=120000); return pg
+    ok = lambda c, m: log.append(('ok   ' if c else 'FAIL ') + m)
+    # 1. migration from a real version 1 save
+    pg = page(json.dumps(V1)); r = pg.evaluate(MIGRATE); p, disk = r['p'], r['disk']
+    ok(all(p[k] == v for k, v in V1.items()), 'version 1 save loads with every old field intact')
+    ok(p['v'] == 2 and p['fest'] == 0 and p['trophies'] == [] and p['daily'] == '', 'new fields get their defaults')
+    ok(all(disk[k] == v for k, v in V1.items()) and disk['v'] == 2, 'saving keeps the old progress and adds the version')
+    ok(pg.evaluate("kite.C.design.paper===6&&kite.C.design.mark===5"), 'old kite design kept')
+    ok('Continue: chapter 3' in pg.inner_text('#go'), 'continue button still shows chapter 3'); pg.close()
+    # 2. damaged and odd saves never crash and never keep junk
+    for bad in ['{not json', '[1,2,3]', 'null', '"text"', json.dumps({**V1, 'fest': 99, 'trophies': [0, 0, 7, 'x'], 'daily': 'yesterday', 'best': -5, 'mark': 12})]:
+        pg = page(bad); p = pg.evaluate('kite.progress')
+        ok(p['fest'] in range(6) and all(t in range(5) for t in p['trophies']) and p['daily'] == '' and p['best'] >= 0 and pg.evaluate('kite.C.design.mark') < 10, 'odd save handled: ' + bad[:30]); pg.close()
+    # 3. no save at all
+    pg = page(None); ok(pg.evaluate("kite.progress.v===2&&kite.progress.ch===1"), 'fresh player starts at chapter 1')
+    # 4. the game itself
+    log += pg.evaluate(GAME)
+    # 5. the real title screen: festival panel by keyboard, daily button
+    pg = b.new_context(viewport={'width': 900, 'height': 520}).new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(URL); pg.wait_for_selector('#title:not([hidden])', timeout=120000)
+    ok(pg.inner_text('#daily').startswith('Daily:'), 'title shows the daily challenge: ' + pg.inner_text('#daily'))
+    pg.click('#festBtn'); ok(pg.is_visible('#fest') and pg.evaluate("document.activeElement.textContent==='Fly'"), 'festival panel opens with focus on the first rival')
+    pg.keyboard.press('Escape'); ok(not pg.is_visible('#fest'), 'Escape closes it')
+    small = [n for n in pg.evaluate("[...document.querySelectorAll('#modes button,#chapters button')].map(b=>b.getBoundingClientRect().height)") if n < 44]; ok(not small, 'title buttons at least 44 px tall')
+    print('\n'.join(log)); print('page errors:', errs); b.close()
+    assert not errs and not any(l.startswith('FAIL') for l in log)

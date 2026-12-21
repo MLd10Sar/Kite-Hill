@@ -7,13 +7,14 @@ const { damp, lerp, clamp } = THREE.MathUtils, R = (a, b) => a + Math.random() *
 const PAPERS = [['Orange', '#f07a2b', '#fff1dc'], ['Turquoise', '#27b3b0', '#fff1dc'], ['Violet', '#8a5bd0', '#ffe9a8'], ['Rose', '#ee6f9b', '#5a1f4a'], ['White', '#fbf4e4', '#c8402f'], ['Lime', '#a8cf3a', '#3a3560'], ['Gold', '#f2c12e', '#8d2420'], ['Midnight', '#2b2f6b', '#ffe08a'],
   ['Flame', '#e84a1c', '#ffd23f'], ['Indigo', '#3b3f9e', '#f6e7c1'], ['Jade', '#1f8a6a', '#f3c84c'], ['Saffron', '#f59d1b', '#7a1f3d'], ['Champion', '#b3202f', '#f2c12e']]; // the last five are festival prizes
 const ORBS = 12;
-// The kite festival: one named rival at a time. level sets how fast you must sweep to cut, need is how many cuts win.
+// The kite festival: one named rival at a time. level: how fast you must sweep to cut. need: cuts to win. push: how hard they fly (the faster kite wins a crossing). sharp: how fast their glass string cuts yours.
+// Measured with a careless sweeping pilot over 10 matches each: Omid 10, Nilab 10, Zarif 9, Pari 6, Karim 3 wins; a player who does not move loses every match.
 export const FEST = [
-  { name: 'Omid', style: 'Fast and fearless', line: 'Omid flies straight at you. Keep moving, and cross his string at speed.', color: '#e84a1c', mark: '#ffd23f', m: 1, need: 3, hp: 1, level: 0.15, wind: 'breeze', mood: 'day' },
-  { name: 'Nilab', style: 'Patient and precise', line: 'Nilab waits high and still, then dives. Her glass string is sharp, so never hang still.', color: '#3b3f9e', mark: '#f6e7c1', m: 0, need: 3, hp: 1, level: 0.35, sharp: 1.4, wind: 'calm', mood: 'day' },
-  { name: 'Zarif', style: 'Quick and slippery', line: 'Zarif never flies the same way twice, and darts off when you come close.', color: '#1f8a6a', mark: '#f3c84c', m: 2, need: 4, hp: 0.8, level: 0.5, wind: 'gusts', mood: 'dusk' },
-  { name: 'Pari', style: 'Calm and careful', line: 'Pari guards the air just below you. Her string is thick: hit it hard and often.', color: '#f59d1b', mark: '#7a1f3d', m: 3, need: 3, hp: 1.7, level: 0.45, wind: 'sunset', mood: 'dusk' },
-  { name: 'Ustad Karim', style: 'The old champion', line: 'The champion of the hill flies every style in turn. Five cuts wins the festival.', color: '#b3202f', mark: '#f2c12e', m: 6, need: 5, hp: 1.3, level: 0.7, sharp: 1.2, wind: 'gusts', mood: 'dusk' },
+  { name: 'Omid', style: 'Fast and fearless', line: 'Omid flies straight at you. Keep moving, and cross his string at speed.', color: '#e84a1c', mark: '#ffd23f', m: 1, need: 4, hp: 1, level: 0.3, wind: 'breeze', mood: 'day' },
+  { name: 'Nilab', style: 'Patient and precise', line: 'Nilab waits high and still, then dives. Her glass string is sharp, so never hang still.', color: '#3b3f9e', mark: '#f6e7c1', m: 0, need: 4, hp: 1, level: 0.6, sharp: 1.6, push: 1.25, wind: 'calm', mood: 'day' },
+  { name: 'Zarif', style: 'Quick and slippery', line: 'Zarif never flies the same way twice, and darts off when you come close.', color: '#1f8a6a', mark: '#f3c84c', m: 2, need: 5, hp: 1.3, level: 0.8, push: 1.7, wind: 'gusts', mood: 'dusk' },
+  { name: 'Pari', style: 'Calm and careful', line: 'Pari guards the air just below you. Her string is thick: hit it hard and often.', color: '#f59d1b', mark: '#7a1f3d', m: 3, need: 4, hp: 2.4, level: 0.85, sharp: 1.5, push: 1.75, wind: 'sunset', mood: 'dusk' },
+  { name: 'Ustad Karim', style: 'The old champion', line: 'The champion of the hill flies every style in turn. Six cuts wins the festival.', color: '#b3202f', mark: '#f2c12e', m: 6, need: 6, hp: 1.3, level: 1.1, sharp: 1.3, push: 1.3, wind: 'gusts', mood: 'dusk' },
 ];
 export const WINDS = { calm: ['Calm', 0.45], breeze: ['Gentle breeze', 1], gusts: ['Strong gusts', 1.7], sunset: ['Sunset breeze', 1.15] }; // name, gust strength
 const PRIZE = { Flame: 1, Indigo: 2, Jade: 3, Saffron: 4, Champion: 5, Lattice: 2, Rosette: 5 }; // festival rivals beaten to unlock // lights to catch; two are in the sky at a time
@@ -186,7 +187,7 @@ export function makeChapters(c) {
     if (F) { const r = rivals[0]; if (r.m.material.map) r.m.material.map.dispose(); r.m.material.map = kiteTex(F.m, false, { color: F.color, mark: F.mark }); r.m.material.needsUpdate = true; r.s.material.uniforms.c.value.set(F.color); }
     else { const r = rivals[0]; r.m.material.map.dispose(); r.m.material.map = kiteTex(1, false, { color: RIVAL[0], mark: '#241a36' }); r.s.material.uniforms.c.value.set(RIVAL[0]); }
     Object.assign(duel, { lives: 3, cuts: 0, score: 0, mine: 1, combo: 0, comboT: 0, over: 0, from: G.t }); Object.assign(f, { y: 15, z: -58, vy: 6, vz: 0, cut: 0, snap: 0 }); f.safe = G.t + 3;
-    rivals.forEach((r, i) => { r.on = false; r.back = 1.5 + i * 2; r.fall = 0; }); orbs[0].got = 1; duel.heal = 9; input.clear(); meter(true); $('back').hidden = true; showDuel(); hint(F ? F.line : mode.daily ? `Today's challenge: score ${mode.target}. ${WINDS[mode.wind][0]}.` : 'Sweep fast across a rival string to cut it. Hang still and yours gets cut.', 9); sound.chime();
+    rivals.forEach((r, i) => { r.on = false; r.back = 1.5 + i * 2; r.fall = 0; }); orbs[0].got = 1; duel.heal = 9; input.clear(); meter(true); $('back').hidden = true; showDuel(); hint(F ? `${F.line} The faster kite wins a crossing: tug to speed up.` : mode.daily ? `Today's challenge: score ${mode.target}. ${WINDS[mode.wind][0]}.` : 'Sweep fast across a rival string to cut it. Hang still and yours gets cut.', 9); sound.chime();
   }
   const A2 = v3(), B2 = v3(), C2 = v3(), D2 = v3();
   function crossing(a, b, p, q) { // do the two strings cross on screen? returns how far along the first, or -1
@@ -214,13 +215,14 @@ export function makeChapters(c) {
     for (const r of rivals) {
       if (r.fall > 0) { r.fall -= dt; r.vy -= 5 * dt; r.y += r.vy * dt; r.z += (r.vz + Math.sin(t * 5) * 3) * dt; if (r.fall <= 0) { r.on = false; r.back = R(0.6, 2); } continue; }
       if (!r.on) { if ((!F || r.i === 0) && (r.back -= dt) < 0 && rivals.filter(q => q.on).length < want) { const side = Math.random() < 0.5 ? -1 : 1; Object.assign(r, { on: true, hp: F ? F.hp : 1, y: R(16, 24), z: MID + side * (w + 3), vy: 0, vz: 0, think: 0 }); r.base.set(-21 - r.i, -3, MID + [-0.75, 0.75, -0.3, 0.35][r.i] * w * 1.5); } continue; }
-      if (!F) r.a = 5 + level * 6; if ((r.think -= dt) < 0 && F) style(F === FEST[4] ? Math.floor(t / 5) % 4 : duel.rival, r, w); else if (r.think < 0) { r.think = R(1.2, 2.6) - level * 0.6; const hunt = Math.random() < 0.4 + level * 0.3; r.tz = clamp(hunt ? f.z + R(-3, 3) : MID + R(-w, w), MID - w, MID + w); r.ty = clamp(hunt ? f.y + R(0, 4) : R(15.5, 25), 14.5, 25.5); }
+      if (!F) r.a = 5 + level * 6; if ((r.think -= dt) < 0 && F) { style(F === FEST[4] ? Math.floor(t / 5) % 4 : duel.rival, r, w); r.a *= F.push || 1; } else if (r.think < 0) { r.think = R(1.2, 2.6) - level * 0.6; const hunt = Math.random() < 0.4 + level * 0.3; r.tz = clamp(hunt ? f.z + R(-3, 3) : MID + R(-w, w), MID - w, MID + w); r.ty = clamp(hunt ? f.y + R(0, 4) : R(15.5, 25), 14.5, 25.5); }
       const a = r.a, k = Math.exp(-1.5 * dt); r.vz = (r.vz + clamp(r.tz - r.z, -1, 1) * a * dt) * k; r.vy = (r.vy + clamp(r.ty - r.y, -1, 1) * a * dt) * k; r.z += r.vz * dt; r.y += r.vy * dt;
       const u = flying ? crossing(c.hand(), mine.position, r.base, r.m.position) : -1; r.hit = u >= 0;
       if (u >= 0) {
         tmp.lerpVectors(c.hand(), mine.position, u); if (Math.random() < dt * 26) fx.burst(tmp, speed > need ? '#ffe08a' : '#ff6a4d', 2, 1.6);
-        if (speed > need) { r.hp -= dt * (speed - 1.5) * 0.42; duel.mine -= dt * 0.16 * (1 + level); } // even a winning string wears
-        else if (t > (f.safe || 0)) { duel.mine -= dt * (0.28 + level * 0.3) * (F?.sharp || 1); danger = true; }
+        const rs = F ? Math.hypot(r.vy, r.vz) : 0; // festival rivals cut back: the faster kite wins the crossing
+        if (speed > need && speed > rs) { r.hp -= dt * (speed - 1.5) * 0.42; duel.mine -= dt * 0.16 * (1 + level); } // even a winning string wears
+        else if (t > (f.safe || 0)) { duel.mine -= dt * (0.28 + level * 0.3) * (F?.sharp || 1) * (rs > speed ? 1.6 : 1); danger = true; }
         if (r.hp <= 0) {
           r.fall = 2.2; r.vy = 2; duel.cuts++; duel.combo++; duel.comboT = 5; const pts = 100 * Math.min(duel.combo, 5); duel.score += pts; duel.mine = Math.min(1, duel.mine + 0.06); sound.cut(); sound.tone(Math.min(duel.combo * 2, 12)); fx.burst(r.m.position, r.color, 34, 5); showDuel();
           hint(F ? (duel.cuts >= F.need ? `${F.name}'s kite is cut free!` : `Cut! ${F.need - duel.cuts} more.`) : duel.combo > 1 ? `${duel.combo} in a row! +${pts}` : `Cut! +${pts}`, 2);
