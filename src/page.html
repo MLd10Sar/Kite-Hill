@@ -89,7 +89,7 @@ body:has(#make:not([hidden])) :is(#stick,#hint,#act,#hop,#bag,#tools,#toast){dis
 @media(max-width:760px){#bag{top:calc(146px + env(safe-area-inset-top))}#make{top:auto;bottom:calc(12px + env(safe-area-inset-bottom));right:12px;transform:none;padding:14px 16px 20px}#make h2{font-size:21px}#goal{top:calc(140px + env(safe-area-inset-top))}#hint{top:calc(70px + env(safe-area-inset-top))}}
 @media(max-width:760px){.row button{padding:4px 10px;min-height:40px;font-size:14px}#make .go{margin-top:12px}}
 @media(max-height:480px){.padwrap{width:30vh;margin:2px auto 6px}#studio .row{margin-bottom:5px}.ink{width:28px;min-height:28px}#hint{font-size:14px;max-width:calc(100vw - 330px)}#goal{font-size:13px;gap:0;line-height:1.4}#make #locked{margin:6px 0 0}#make{width:400px;right:12px;padding:10px 16px 16px}#make h2{font-size:19px}#make p{margin:5px 0 3px}#make .go{margin-top:10px;font-size:16px;padding:8px 22px}.row button{padding:4px 10px}}
-@media(max-width:1300px){#hint{top:calc(58px + env(safe-area-inset-top));max-width:calc(100vw - 300px)}}
+@media(max-width:1300px) and (min-width:761px){#hint{top:calc(58px + env(safe-area-inset-top));max-width:calc(100vw - 300px)}}
 #modes{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#modes button{border-radius:6px;padding:6px 14px;font-size:15px;font-weight:700}
 #modes .fest{background:#b3202f;color:#fff}#daily{background:rgba(255,244,221,.92);color:var(--ink)}
 #journal h3{margin:22px 0 6px;font-size:22px}#stickers2,#kiteGallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px 10px}
@@ -105,6 +105,11 @@ body:has(#make:not([hidden])) :is(#stick,#hint,#act,#hop,#bag,#tools,#toast){dis
 #ladder .locked img{filter:grayscale(1) opacity(.45)}
 #fest .close{margin-top:14px;background:var(--ink);color:var(--paper);border-radius:6px;padding:8px 22px;font-weight:700}
 @media(max-height:480px){#modes{margin-top:4px}#chapters{margin-top:10px}.screen p{margin-bottom:10px}}
+body:has(#end:not([hidden])) :is(#act,#hop,#stick,#bag,#hint,#goal,#ring,#meter,#back,#arrow){display:none}
+.screen{background:linear-gradient(90deg,rgba(52,20,36,.86),rgba(52,20,36,.6) 42%,rgba(52,20,36,.12) 72%,transparent)}
+.screen h1,.screen p{text-shadow:0 2px 14px rgba(40,14,30,.7),0 0 2px rgba(40,14,30,.5)}
+@media(max-aspect-ratio:1/1){.screen{background:linear-gradient(0deg,rgba(52,20,36,.9),rgba(52,20,36,.72) 55%,rgba(52,20,36,.2) 85%,transparent)}}
+.ghost{align-self:flex-start;margin-top:12px;background:rgba(255,244,221,.16);color:var(--paper);border:1.5px solid rgba(255,244,221,.6);border-radius:6px;padding:6px 18px;font-weight:700}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -124,7 +129,7 @@ body:has(#make:not([hidden])) :is(#stick,#hint,#act,#hop,#bag,#tools,#toast){dis
   <div id="studio"><div class="padwrap"><canvas id="padbg" width="256" height="256"></canvas><canvas id="pad" width="256" height="256" aria-label="Drawing area for your kite"></canvas></div><div class="row" id="inks"></div><div class="row" id="sizes"></div><div class="row"><button type="button" id="pclear">Clear</button><button type="button" id="pdone" class="done">Done painting</button></div></div><p id="locked">(6) means find 6 marbles to unlock it.</p><button class="go" id="tie">Tie the last knot</button></div>
   <button id="act" hidden></button>
   <button id="back" hidden>Let go (Esc)</button>
-  <div id="tools"><button id="snapBtn">Photo</button><button id="jBtn">Journal</button><button id="mute" aria-pressed="false">Sound on</button></div>
+  <div id="tools"><button id="menuBtn">Menu</button><button id="snapBtn">Photo</button><button id="jBtn">Journal</button><button id="mute" aria-pressed="false">Sound on</button></div>
   <div id="toast" aria-live="polite"><img alt=""><div><b>Sticker found</b><span id="tname"></span></div></div>
   <div id="stick" hidden><span></span></div>
 </div>
@@ -148,6 +153,7 @@ body:has(#make:not([hidden])) :is(#stick,#hint,#act,#hop,#bag,#tools,#toast){dis
   <h1><span id="end1"></span><br><span id="end2"></span></h1>
   <p style="margin-top:18px" id="endText"></p>
   <button class="go" id="again">Walk it again</button>
+  <button id="endMenu" class="ghost">Menu</button>
   <p class="keys" id="credit">Kite Hill. Created by BhmN.</p>
 </section>
 <script>/*BUNDLE*/</script>

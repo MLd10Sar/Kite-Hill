@@ -72,7 +72,7 @@ with sync_playwright() as pw:
     ok(p['v'] == 2 and p['fest'] == 0 and p['trophies'] == [] and p['daily'] == '', 'new fields get their defaults')
     ok(all(disk[k] == v for k, v in V1.items()) and disk['v'] == 2, 'saving keeps the old progress and adds the version')
     ok(pg.evaluate("kite.C.design.paper===6&&kite.C.design.mark===5"), 'old kite design kept')
-    ok('Continue: chapter 3' in pg.inner_text('#go'), 'continue button still shows chapter 3'); pg.close()
+    ok(pg.inner_text('#go') == 'Continue: The sixth kite', 'continue button still points at chapter 3, now by name'); pg.close()
     # 2. damaged and odd saves never crash and never keep junk
     for bad in ['{not json', '[1,2,3]', 'null', '"text"', json.dumps({**V1, 'fest': 99, 'trophies': [0, 0, 7, 'x'], 'daily': 'yesterday', 'best': -5, 'mark': 12})]:
         pg = page(bad); p = pg.evaluate('kite.progress')
@@ -81,11 +81,29 @@ with sync_playwright() as pw:
     pg = page(None); ok(pg.evaluate("kite.progress.v===2&&kite.progress.ch===1"), 'fresh player starts at chapter 1')
     # 4. the game itself
     log += pg.evaluate(GAME)
-    # 5. the real title screen: festival panel by keyboard, daily button
+    # 5. the title grows with the story: a new player sees only Start walking
     pg = b.new_context(viewport={'width': 900, 'height': 520}).new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(URL); pg.wait_for_selector('#title:not([hidden])', timeout=120000)
+    ok(pg.is_visible('#go') and not pg.is_visible('#chapters') and not pg.is_visible('#modes') and pg.inner_text('#go') == 'Start walking', 'new player: only Start walking')
+    pg.close()
+    # a returning player (the version 1 save) sees every chapter, the modes, and the chapter by name
+    ctx = b.new_context(viewport={'width': 900, 'height': 520}); ctx.add_init_script('if (!sessionStorage.done) { localStorage.setItem("kite-hill", %s); sessionStorage.done = 1 }' % json.dumps(json.dumps(V1)))
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(URL); pg.wait_for_selector('#title:not([hidden])', timeout=120000)
+    ok(pg.inner_text('#go') == 'Continue: The sixth kite' and pg.is_visible('#modes') and pg.locator('#chapters button:visible').count() == 5, 'returning player: Continue: The sixth kite, all chapters and modes')
     ok(pg.inner_text('#daily').startswith('Daily:'), 'title shows the daily challenge: ' + pg.inner_text('#daily'))
     pg.click('#festBtn'); ok(pg.is_visible('#fest') and pg.evaluate("document.activeElement.textContent==='Fly'"), 'festival panel opens with focus on the first rival')
     pg.keyboard.press('Escape'); ok(not pg.is_visible('#fest'), 'Escape closes it')
-    small = [n for n in pg.evaluate("[...document.querySelectorAll('#modes button,#chapters button')].map(b=>b.getBoundingClientRect().height)") if n < 44]; ok(not small, 'title buttons at least 44 px tall')
+    small = [n for n in pg.evaluate("[...document.querySelectorAll('#modes button,#chapters button')].filter(b=>b.offsetParent).map(b=>b.getBoundingClientRect().height)") if n < 44]; ok(not small, 'title buttons at least 44 px tall')
+    # Menu goes back to the title and keeps the saved chapter
+    pg.click('#festBtn'); pg.click('#ladder .go >> nth=0'); pg.wait_for_timeout(1500); ok(pg.is_visible('#make'), 'festival match opens the bench')
+    pg.click('#tie'); pg.wait_for_timeout(500); pg.click('#menuBtn'); pg.wait_for_timeout(1800)
+    ok(pg.is_visible('#title') and not pg.is_visible('#hud') and pg.inner_text('#go') == 'Continue: The sixth kite', 'Menu returns to the title, saved chapter kept')
+    pg.click('#go'); pg.wait_for_timeout(1500); pg.keyboard.press('Escape'); pg.wait_for_timeout(1800); ok(pg.is_visible('#title'), 'Esc while walking opens the menu')
+    pg.close()
+    # phone portrait: the hint is readable and the ending owns the screen
+    pg = b.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True).new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(URL + '#test'); pg.wait_for_function('window.kite', timeout=120000)
+    w = pg.evaluate("()=>{document.getElementById('title').hidden=true;document.getElementById('hud').hidden=false;kite.reset(1);kite.step(1/30);return document.getElementById('hint').getBoundingClientRect().width}")
+    ok(w > 300, 'portrait hint is %d px wide' % w)
+    covered = pg.evaluate("()=>{kite.finish(1);return ['act','hop','stick','hint'].filter(id=>{const e=document.getElementById(id);return e.offsetParent&&getComputedStyle(e).display!=='none'})}")
+    ok(not covered and pg.is_visible('#endMenu'), 'end screen hides the game controls and offers Menu ' + str(covered))
     print('\n'.join(log)); print('page errors:', errs); b.close()
     assert not errs and not any(l.startswith('FAIL') for l in log)

@@ -134,7 +134,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   keys.add(e.code);
   if (e.code === 'Space' && MOVING.includes(G.state)) T.jump(); else if (e.code === 'KeyE' || e.code === 'Space') { useHeld = useTap = true; }
-  if (e.code === 'Escape') letGo();
+  if (e.code === 'Escape') { if (MOVING.includes(G.state)) toMenu(); else letGo(); }
   if (e.code === 'KeyM') $('mute').click();
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.code === 'KeyE' || e.code === 'Space') useHeld = false; });
@@ -185,6 +185,22 @@ function dailyBattleEnd(score) {
   return [`${score} points.`, done ? "Today's challenge done." : `Today needed ${m.target}.`, done ? 'A new challenge comes with tomorrow.' : 'Same wind tomorrow? No. Try again today.', 'Try again'];
 }
 const today = () => dailyFor(new Date());
+/** The title grows with the story: a new player sees only Start walking; chapters and modes appear as they are reached. */
+function showTitle() {
+  const has = id => progress.stickers.includes(id), reached = has('kite3') ? 3 : Math.max(progress.ch, has('kite2') ? 3 : has('kite1') ? 2 : 1);
+  const modes = has('kite2') || has('kite3') || progress.best > 0 || progress.runBest > 0 || progress.fest > 0, names = [...document.querySelectorAll('#chapters button')].map(b => b.textContent.replace(/^\d\. /, ''));
+  document.querySelectorAll('#chapters button').forEach((b, i) => { b.hidden = i < 3 ? i >= reached : !modes; });
+  $('chapters').hidden = reached === 1 && !modes; $('modes').hidden = !modes;
+  $('go').textContent = progress.ch > 1 ? `Continue: ${names[progress.ch - 1]}` : 'Start walking'; showDaily();
+}
+/** Back to the title from anywhere in the game. */
+function toMenu() {
+  fade(() => {
+    G.mode = null; const ch = progress.ch; reset(1); progress.ch = ch; save(); G.state = 'title'; // reset(1) would move the saved chapter back to 1 $('hint').style.opacity = 0; $('end').hidden = true; $('hud').hidden = true; $('goal').hidden = true; action(null);
+    showTitle(); $('title').hidden = false; requestAnimationFrame(() => { $('title').style.opacity = 1; $('go').focus(); });
+  });
+}
+$('menuBtn').addEventListener('click', toMenu); $('endMenu').addEventListener('click', toMenu);
 function showDaily() { const d = today(); $('daily').textContent = `${progress.daily === d.day ? '✓ ' : ''}Daily: ${d.text}`; }
 $('daily').addEventListener('click', () => { const d = today(); begin(d.ch, d); });
 function openFest(on) {
@@ -427,8 +443,7 @@ const grip2 = v3(), C = makeChapters({
 });
 for (const [k, max] of [['paper', C.PAPERS.length], ['mark', C.MARKS.length]]) if (Number.isInteger(progress[k]) && progress[k] >= 0 && progress[k] < max) C.design[k] = progress[k];
 if (![1, 2, 3].includes(progress.ch)) progress.ch = 1;
-if (progress.ch > 1) $('go').textContent = `Continue: chapter ${progress.ch}`;
-showDaily();
+showTitle();
 const Run = makeRunning({ scene, camera, G, P, hint, sound, $, T, progress, save: () => save(), finish, FEST: C.FEST, seeded });
 const Roof = makeRooftop({ scene, progress, FEST: C.FEST });
 const X = makeExtras({ Run, scene, camera, renderer, draw, G, P, cam, once, hint, sound, $, progress, save: () => save(), T, C, MOVING, touch });
