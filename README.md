@@ -3,8 +3,11 @@
 A short 3D browser game set on a hillside inspired by old Kabul. One kite in the sky has no shadow. Follow it.
 
 - 3 story chapters, plus two arcade modes: **Kite battle** and **Kite running**
+- **Kite festival**: five named rivals, each with a fighting style and wind, then chase the kite you cut to keep it
+- **Daily challenge**: the same challenge for everybody on the same date
+- **Your rooftop**: caught festival kites, a lantern per rival beaten, a marble jar and flower pots that grow with your stickers
 - Marbles, a cat, football, pigeons, toys, butterflies, 18 journal stickers
-- Kite painter, 8 papers and 7 marks, photo mode with filters
+- Kite painter, 13 papers and 10 marks (some are festival prizes), a kite collection in the journal, photo mode with filters
 - Cel-shaded, painted look and plucked-lute music, all generated in code
 - One file (`index.html`, about 690 KB). No server, no internet needed
 
@@ -44,7 +47,8 @@ Needs Python 3 and Playwright.
 ```
 pip install playwright
 python -m playwright install chromium
-python3 playtest.py
+python3 playtest.py     # the original 120 checks
+python3 playtest2.py    # 43 checks for version 2: save migration, festival, chase, daily, rooftop, journal
 ```
 
 The play test opens `index.html#test`, plays through every chapter and mode, and prints one line per check. The `#test` address turns on a test hook (`window.kite`); normal players never see it.
@@ -61,13 +65,20 @@ src/
   chapters.js  chapters 2 and 3, kite making, night flight, kite battle
   play.js      marbles, cat, football, pigeons, toys, jump, particles
   extras.js    stickers and journal, butterflies, photo mode, kite painter
-  running.js   kite running mode
+  running.js   kite running mode, the festival kite chase and the daily run
+  rooftop.js   your rooftop and the neighbour's laundry
   sound.js     all sound, synthesised with Web Audio
   page.html    page, HUD and styles
 build.mjs      build script
-playtest.py    automated play test
+playtest.py    automated play test (version 1 features)
+playtest2.py   automated play test (version 2 features)
+kite-hill-v1.html  the version 1 build, kept
 index.html     the built game
 ```
+
+## Saves
+
+Progress is stored in the browser under `kite-hill`. Version 2 adds `v`, `fest`, `trophies` and `daily`. A version 1 save loads with all of its progress and gets defaults for the new fields; every field is checked on load.
 
 ## Share it
 
