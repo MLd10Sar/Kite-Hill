@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kite Hill</title>
+<meta name="claude:search" content="Kite Hill is a short third-person 3D exploration mystery that plays in the browser. Three chapters, a kite battle and a kite-running race on one hillside, with a sticker journal, butterflies to catch, a photo mode and a kite you can paint yourself: of mud-brick houses: find the kite with no shadow, help four shadows that have nobody to make them and build a kite, then light the lamps and fly it over a moonlit city. Cel-shaded anime look, keyboard, mouse and touch controls.">
+<style>
+:root{--ink:#3b2230;--paper:#fff4dd;--red:#d6412f;--blue:#1f6fb8;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#f0c894;color:var(--paper);font:17px/1.5 "Segoe UI",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+button{font:inherit;cursor:pointer;border:0;min-height:44px}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(20px,6vw,72px);padding-bottom:calc(clamp(20px,6vw,64px) + env(safe-area-inset-bottom));background:linear-gradient(90deg,rgba(59,24,40,.72),rgba(59,24,40,.18) 60%,transparent);transition:opacity .7s}
+.screen h1{margin:0;font-size:clamp(46px,9vw,96px);line-height:1;font-weight:800;letter-spacing:-.02em;text-shadow:0 3px 0 rgba(59,24,40,.45)}
+.screen .fa{font:700 clamp(24px,4vw,38px)/1.4 "Noto Naskh Arabic","Segoe UI",Tahoma,serif;margin:0 0 10px;color:#ffdf9a}
+.screen p{margin:0 0 18px;max-width:34em}
+.go{align-self:flex-start;background:var(--red);color:#fff;font-weight:700;font-size:19px;padding:12px 30px;border-radius:6px;box-shadow:0 5px 0 #8d2420}
+.go:active{transform:translateY(3px);box-shadow:0 2px 0 #8d2420}
+.keys{margin:22px 0 0;font-size:15px;opacity:.95}
+.keys b{display:inline-block;background:var(--paper);color:var(--ink);border-radius:4px;padding:0 8px;margin:2px 3px 2px 0;font-weight:700}
+#hint{position:fixed;left:50%;top:calc(22px + env(safe-area-inset-top));transform:translateX(-50%);width:max-content;max-width:min(86vw,36em);text-align:center;background:rgba(59,24,40,.78);padding:9px 20px;border-radius:6px;transition:opacity .4s;pointer-events:none}
+#act{position:fixed;left:50%;bottom:calc(34px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--paper);color:var(--ink);font-weight:700;padding:10px 22px;border-radius:6px;box-shadow:0 4px 0 rgba(59,24,40,.55);touch-action:none;white-space:nowrap}
+#act i{font-style:normal;background:var(--red);color:#fff;border-radius:4px;padding:1px 9px;margin-right:10px}
+#ring{position:fixed;left:0;top:0;width:74px;height:74px;margin:-37px 0 0 -37px;border:3px solid #fff;border-radius:50%;filter:drop-shadow(0 0 3px rgba(59,24,40,.9));pointer-events:none}
+#meter{position:fixed;left:50%;bottom:calc(98px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(340px,70vw);text-align:center;font-weight:700;text-shadow:0 1px 4px rgba(59,24,40,.9);pointer-events:none}
+#meter div{height:12px;background:rgba(59,24,40,.7);border:2px solid var(--paper);border-radius:8px;overflow:hidden;margin-top:6px}
+#bar{display:block;height:100%;width:0;background:#4aa5ee}
+#meter div{position:relative}
+#zone{position:absolute;left:68%;width:18%;top:0;bottom:0;background:rgba(255,244,221,.55)}
+#goal{position:fixed;left:16px;top:calc(16px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:3px;background:rgba(59,24,40,.7);padding:9px 15px;border-radius:6px;font-size:15px;font-weight:600;pointer-events:none}
+#goal .done{color:#ffdf9a}
+#make{position:fixed;right:clamp(12px,4vw,56px);top:50%;transform:translateY(-50%);width:min(340px,calc(100vw - 24px));background:rgba(59,24,40,.86);padding:20px 22px 26px;border-radius:8px}
+#make h2{margin:0 0 4px;font-size:26px}#make p{margin:10px 0 5px;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:7px}.row button{border-radius:6px;padding:6px 13px;font-size:15px;font-weight:700;background:var(--paper);color:var(--ink)}
+.row button[aria-pressed=true]{outline:3px solid #fff;outline-offset:2px}
+#make .go{margin-top:20px}#make #locked{font-weight:400;font-size:14px;margin:12px 0 0}
+#make{max-height:calc(100vh - 20px);overflow-y:auto}
+body:has(#make:not([hidden])) :is(#stick,#hint,#act,#hop,#bag,#tools,#toast){display:none}
+#arrow{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none}#arrow i{position:absolute;left:-17px;top:-17px;width:34px;height:34px;background:#ffd23f;clip-path:polygon(100% 50%,10% 6%,28% 50%,10% 94%);filter:drop-shadow(0 0 3px #3b2230)}#arrow span{position:absolute;left:-30px;top:20px;width:60px;text-align:center;font-weight:700;font-size:14px;text-shadow:0 1px 4px #3b2230}
+#chapters .battle{background:#f2c12e;color:#4a2410;border-color:#f2c12e;font-weight:700}
+.row button:disabled{opacity:.5;cursor:default;font-weight:600}
+#bag{position:fixed;right:14px;top:calc(58px + env(safe-area-inset-top));background:rgba(59,24,40,.6);padding:4px 13px;border-radius:6px;font-size:14px;font-weight:600;pointer-events:none}
+#bag.pop{animation:pop .5s}@keyframes pop{40%{transform:scale(1.25);background:#d6412f}}
+#hop{position:fixed;right:24px;bottom:calc(136px + env(safe-area-inset-bottom));width:84px;height:56px;border-radius:28px;background:rgba(59,24,40,.6);color:var(--paper);border:2px solid rgba(255,244,221,.6);font-weight:700;touch-action:none}
+#veil{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 58%,rgba(60,20,50,.34))}
+#veil::before,#veil::after{content:"";position:absolute;left:0;right:0;height:0;background:#1d0f1a;transition:height .9s}#veil::before{top:0}#veil::after{bottom:0}
+.film #veil::before,.film #veil::after{height:8vh}.film #bag,.film #tools{opacity:0}
+#chapters{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}#chapters button{background:rgba(255,244,221,.16);color:var(--paper);border:1.5px solid rgba(255,244,221,.6);border-radius:6px;padding:6px 14px;font-size:15px}
+#fade{position:fixed;inset:0;background:#fff0d0;opacity:0;pointer-events:none;transition:opacity .75s}
+#back{position:fixed;left:16px;bottom:calc(34px + env(safe-area-inset-bottom));background:rgba(59,24,40,.78);color:var(--paper);padding:8px 16px;border-radius:6px}
+#tools{position:fixed;right:14px;top:calc(14px + env(safe-area-inset-top));display:flex;gap:6px}
+#tools button{background:rgba(59,24,40,.7);color:var(--paper);padding:6px 13px;border-radius:6px;font-size:15px}
+#toast{position:fixed;right:14px;top:calc(104px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px;background:var(--paper);color:var(--ink);padding:8px 16px 8px 8px;border-radius:40px;box-shadow:0 5px 0 rgba(59,24,40,.4);transform:translateX(130%);transition:transform .45s cubic-bezier(.3,1.5,.6,1);pointer-events:none}
+#toast.show{transform:none}#toast img{width:52px;height:52px}#toast b{display:block;font-size:13px;color:#c8402f}#toast span{font-weight:700}
+#journal{position:fixed;inset:0;display:grid;place-items:center;background:rgba(40,16,32,.6);padding:16px}
+#journal .sheet{background:#fbf3e2;color:var(--ink);border-radius:10px;padding:22px 24px 26px;width:min(720px,100%);max-height:100%;overflow-y:auto;box-shadow:0 10px 0 rgba(59,24,40,.35)}
+#journal h2{margin:0;font-size:32px}#journal p{margin:2px 0 14px}
+#stickers{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px 10px}
+#stickers figure{margin:0;text-align:center;font-weight:700;font-size:15px;line-height:1.25}#stickers img{width:84px;height:84px;display:block;margin:0 auto 6px;transition:transform .2s}#stickers figure:not(.locked) img:hover{transform:rotate(-8deg) scale(1.08)}
+#stickers .locked{font-weight:400;font-size:13px;color:#6d5a62}
+#journal .go{margin-top:20px}
+.paint{margin-top:12px;background:#fff1d0;color:var(--ink);border-radius:6px;padding:6px 14px;font-weight:700;font-size:15px}.paint[aria-pressed=true]{outline:3px solid #fff;outline-offset:2px}
+#studio{display:none}#make.painting>:not(#studio,h2){display:none}#make.painting #studio{display:block}
+.padwrap{position:relative;width:min(256px,62vw,46vh);aspect-ratio:1;margin:6px auto 10px;background:repeating-conic-gradient(rgba(255,255,255,.07) 0 25%,transparent 0 50%) 0 0/24px 24px;border-radius:6px}
+.padwrap canvas{position:absolute;inset:0;width:100%;height:100%}#pad{touch-action:none;cursor:crosshair}
+#studio .row{justify-content:center;margin-bottom:8px}.ink{width:34px;min-height:34px;border-radius:50%;padding:0!important;border:2px solid rgba(255,255,255,.5)}.ink[aria-pressed=true]{outline:3px solid #fff;outline-offset:2px}
+#inks .ink:last-child{width:auto;border-radius:17px;padding:0 10px!important;background:var(--paper);color:var(--ink);font-size:13px}
+#sizes button[aria-pressed=true]{outline:3px solid #fff;outline-offset:2px}#studio .done{background:#d6412f;color:#fff}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}#flash.go{animation:flash .5s}@keyframes flash{0%{opacity:.9}100%{opacity:0}}
+#frame{position:fixed;inset:5vh 5vw 25vh;border:2px solid rgba(255,255,255,.75);pointer-events:none;display:none;background:linear-gradient(90deg,transparent calc(33.3% - 1px),rgba(255,255,255,.25) 33.3%,transparent calc(33.3% + 1px),transparent calc(66.6% - 1px),rgba(255,255,255,.25) 66.6%,transparent calc(66.6% + 1px)),linear-gradient(transparent calc(33.3% - 1px),rgba(255,255,255,.25) 33.3%,transparent calc(33.3% + 1px),transparent calc(66.6% - 1px),rgba(255,255,255,.25) 66.6%,transparent calc(66.6% + 1px))}
+.photo #frame{display:block}.photo #hud{display:none}
+#photo{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(40,16,32,.75) 30%)}
+#photo .bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;justify-content:center}#photo label{font-weight:600;display:flex;align-items:center;gap:8px}#photo input{width:130px;accent-color:#f2c12e}
+#filters button[aria-pressed=true]{outline:3px solid #fff;outline-offset:2px}#pclose{background:rgba(255,244,221,.18);color:var(--paper);border-radius:6px;padding:6px 16px;font-weight:700}
+#gallery{display:flex;gap:8px;overflow-x:auto;margin-bottom:10px;justify-content:center}#gallery img{height:70px;border-radius:3px;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.3);flex:none}#gallery img:first-child{animation:drop .6s}
+@keyframes drop{0%{transform:translateY(-40px) rotate(-10deg) scale(1.5);opacity:0}}
+#viewer{position:fixed;inset:0;background:rgba(30,12,24,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px}#viewer img{max-width:100%;max-height:78vh;box-shadow:0 8px 30px rgba(0,0,0,.5);transform:rotate(-1.5deg)}#viewer p{margin:0}
+#vclose{background:var(--paper);color:var(--ink);border-radius:6px;padding:6px 20px;font-weight:700}
+#stick{position:fixed;left:26px;bottom:calc(30px + env(safe-area-inset-bottom));width:118px;height:118px;border-radius:50%;background:rgba(59,24,40,.35);border:2px solid rgba(255,244,221,.6);touch-action:none}
+#stick span{position:absolute;left:34px;top:34px;width:46px;height:46px;border-radius:50%;background:var(--paper);opacity:.9}
+.touch #back{bottom:auto;top:calc(14px + env(safe-area-inset-top))}
+.touch #act{left:auto;right:20px;transform:none;bottom:calc(60px + env(safe-area-inset-bottom));min-height:60px}
+.touch #act i{display:none}
+.touch #meter{bottom:calc(190px + env(safe-area-inset-bottom))}
+#mono{position:fixed;inset:0;display:grid;place-items:center;background:#f0c894;color:var(--ink);font-weight:600;padding:24px;text-align:center}
+@media(max-width:760px){#bag{top:calc(146px + env(safe-area-inset-top))}#make{top:auto;bottom:calc(12px + env(safe-area-inset-bottom));right:12px;transform:none;padding:14px 16px 20px}#make h2{font-size:21px}#goal{top:calc(140px + env(safe-area-inset-top))}#hint{top:calc(70px + env(safe-area-inset-top))}}
+@media(max-width:760px){.row button{padding:4px 10px;min-height:40px;font-size:14px}#make .go{margin-top:12px}}
+@media(max-height:480px){.padwrap{width:30vh;margin:2px auto 6px}#studio .row{margin-bottom:5px}.ink{width:28px;min-height:28px}#hint{font-size:14px;max-width:calc(100vw - 330px)}#goal{font-size:13px;gap:0;line-height:1.4}#make #locked{margin:6px 0 0}#make{width:400px;right:12px;padding:10px 16px 16px}#make h2{font-size:19px}#make p{margin:5px 0 3px}#make .go{margin-top:10px;font-size:16px;padding:8px 22px}.row button{padding:4px 10px}}
+@media(max-width:1300px){#hint{top:calc(58px + env(safe-area-inset-top));max-width:calc(100vw - 300px)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Kite Hill, a 3D walking game"></canvas>
+<div id="mono">Painting the hillside…</div>
+<div id="veil"></div>
+<div id="hud" hidden>
+  <div id="hint" role="status" aria-live="polite" style="opacity:0"></div>
+  <div id="ring" hidden></div>
+  <div id="meter" hidden><span id="cue"></span><div><span id="bar"></span><em id="zone" hidden></em></div></div>
+  <div id="bag"></div>
+  <button id="hop" hidden>Jump</button>
+  <div id="arrow" hidden><i></i><span></span></div>
+  <div id="goal" hidden></div>
+  <div id="make" hidden><h2>Make your kite</h2><p>Paper</p><div class="row" id="papers"></div><p>Mark</p><div class="row" id="marks"></div><button type="button" id="paintOpen" class="paint" aria-pressed="false">Paint your own</button>
+  <div id="studio"><div class="padwrap"><canvas id="padbg" width="256" height="256"></canvas><canvas id="pad" width="256" height="256" aria-label="Drawing area for your kite"></canvas></div><div class="row" id="inks"></div><div class="row" id="sizes"></div><div class="row"><button type="button" id="pclear">Clear</button><button type="button" id="pdone" class="done">Done painting</button></div></div><p id="locked">(6) means find 6 marbles to unlock it.</p><button class="go" id="tie">Tie the last knot</button></div>
+  <button id="act" hidden></button>
+  <button id="back" hidden>Let go (Esc)</button>
+  <div id="tools"><button id="snapBtn">Photo</button><button id="jBtn">Journal</button><button id="mute" aria-pressed="false">Sound on</button></div>
+  <div id="toast" aria-live="polite"><img alt=""><div><b>Sticker found</b><span id="tname"></span></div></div>
+  <div id="stick" hidden><span></span></div>
+</div>
+<div id="fade"></div>
+<div id="flash"></div>
+<div id="frame"></div>
+<div id="photo" hidden><div id="gallery"></div><div class="bar"><div class="row" id="filters"></div><label>Zoom <input type="range" id="zoom" min="1.4" max="14" step="0.1"></label><button class="go" id="shoot">Take photo</button><button id="pclose">Done</button></div></div>
+<div id="viewer" hidden><img alt="Your photo"><p>Right-click or long-press the photo to save it.</p><button id="vclose">Close</button></div>
+<div id="journal" hidden><div class="sheet" role="dialog" aria-labelledby="jtitle"><h2 id="jtitle">Journal</h2><p id="jcount"></p><div id="stickers"></div><button class="go" id="jclose">Back to the hill</button></div></div>
+<section class="screen" id="title" hidden>
+  <p class="fa" lang="fa" dir="rtl" style="align-self:flex-start">تپهٔ گدی‌پران</p>
+  <h1>Kite Hill</h1>
+  <p style="margin-top:14px">Every kite in the sky has a shadow. Except one.</p>
+  <button class="go" id="go">Start walking</button>
+  <div id="chapters"><button>1. Five kites</button><button>2. Shadows that stayed</button><button>3. The sixth kite</button><button class="battle">Kite battle</button><button class="battle">Kite running</button></div>
+  <p class="keys" id="keys"><b>W A S D</b> walk &nbsp; <b>Shift</b> run &nbsp; <b>Drag</b> or <b>Arrows</b> look &nbsp; <b>Space</b> jump &nbsp; <b>E</b> use &nbsp; <b>P</b> photo &nbsp; <b>J</b> journal &nbsp; <b>M</b> sound</p>
+</section>
+<section class="screen" id="end" hidden style="opacity:0">
+  <h1><span id="end1"></span><br><span id="end2"></span></h1>
+  <p style="margin-top:18px" id="endText"></p>
+  <button class="go" id="again">Walk it again</button>
+  <p class="keys" id="credit">Kite Hill. Created by BhmN.</p>
+</section>
+<script>/*BUNDLE*/</script>
+</body>
+</html>
