@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { groundAt, canvasTex } from './world.js';
+import { groundAt, canvasTex, kiteTex } from './world.js';
+import { REWARDS } from './play.js';
 
 const { clamp } = THREE.MathUtils, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
@@ -11,7 +12,10 @@ const STICKERS = [
   ['naan', 'Still warm', 'Take a naan from the bakery', '#b9784d', 'naan'], ['knock', 'Anybody home?', 'Knock on doors three times', '#2c7fb3', 'door'], ['fly1', 'Light hands', 'Catch a butterfly', '#ee6f9b', 'butterfly'],
   ['fly5', 'Butterfly garden', 'Catch five butterflies', '#6f9e2a', 'flower'], ['photo', 'Snapshot', 'Take a photo', '#3b2230', 'camera'], ['painter', 'Kite painter', 'Paint your own kite', '#1f9a98', 'brush'],
   ['battle', 'Sky champion', 'Cut 10 kites in one battle', '#c8402f', 'cross'], ['runner', 'Kite runner', 'Catch 5 falling kites', '#e07b24', 'dash'], ['runking', 'Fastest on the hill', 'Catch all 8 kites in one run', '#b8327a', 'crown'],
+  // festival stickers: shown in their own group after the first 18
+  ['fest1', 'First win', 'Beat a festival rival', '#e84a1c', 'kite'], ['champion', 'Champion of the hill', 'Beat Ustad Karim', '#b3202f', 'crown'], ['trophy', 'Kite keeper', 'Catch a festival kite', '#1f8a6a', 'dash'], ['daily', 'Daily flyer', 'Finish a daily challenge', '#f59d1b', 'sun'],
 ];
+const FIRST = 18; // the original journal page
 const L = (g, a, b, c, d) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); }, O = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
 const poly = (g, pts) => { g.beginPath(); pts.forEach(([x, y]) => g.lineTo(x, y)); g.closePath(); g.fill(); };
 const star5 = (k, r) => [64 + Math.cos(k * 1.2566 - 1.57) * r, 64 + Math.sin(k * 1.2566 - 1.57) * r];
@@ -32,6 +36,7 @@ const ICON = { // drawn in white on a 128 badge; bg is the badge colour, for cut
   camera: (g, bg) => { g.fillRect(30, 46, 68, 46); g.fillRect(48, 38, 22, 10); g.fillStyle = bg; O(g, 64, 69, 17); g.fillStyle = '#fff'; O(g, 64, 69, 9); },
   brush: g => { g.save(); g.translate(64, 60); g.rotate(-0.75); g.fillRect(-6, -40, 12, 44); poly(g, [[-9, 6], [9, 6], [0, 30]]); g.restore(); g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(30, 100); g.quadraticCurveTo(50, 86, 70, 100); g.stroke(); },
   dash: g => { poly(g, [[74, 26], [102, 56], [74, 92], [46, 56]]); g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round'; for (const [y, l] of [[46, 22], [60, 30], [74, 18]]) L(g, 38 - l, y, 34, y); L(g, 74, 92, 64, 108); },
+  sun: (g, bg) => { g.strokeStyle = '#fff'; g.lineWidth = 7; g.lineCap = 'round'; for (let k = 0; k < 8; k++) L(g, 64 + Math.cos(k * 0.785) * 30, 64 + Math.sin(k * 0.785) * 30, 64 + Math.cos(k * 0.785) * 44, 64 + Math.sin(k * 0.785) * 44); O(g, 64, 64, 22); g.fillStyle = bg; O(g, 64, 64, 9); },
   cross: g => { g.strokeStyle = '#fff'; g.lineWidth = 5; L(g, 30, 100, 98, 30); L(g, 30, 30, 98, 100); for (const x of [34, 94]) poly(g, [[x, 18], [x + 11, 29], [x, 42], [x - 11, 29]]); },
 };
 function badge(icon, color, locked) {
@@ -46,11 +51,12 @@ export function makeExtras({ Run, scene, camera, renderer, draw, G, P, cam, once
   /* ---------- stickers ---------- */
   const owned = new Set(progress.stickers.filter(id => STICKERS.some(s => s[0] === id))), art = {}, queue = [];
   for (const [id, , , color, icon] of STICKERS) art[id] = [badge(icon, color), badge(icon, color, true)];
-  let toastT = 0, photos = 0, journal = false;
+  let toastT = 0, photos = 0, journal = false, kiteArt = null;
   const TESTS = {
     kite1: () => G.state === 'end' && G.ch === 1, kite2: () => G.state === 'end' && G.ch === 2, kite3: () => G.state === 'end' && G.ch === 3,
     cat: () => T.cat.friend, goal: () => T.ball.goals >= 1, hattrick: () => T.ball.goals >= 3, marble12: () => T.got.size >= 12, marble24: () => T.got.size >= 24,
     pigeons: () => T.stats.pigeons, naan: () => P.boost > 0, knock: () => T.stats.knocks >= 3, fly1: () => progress.flutters >= 1, fly5: () => progress.flutters >= 5,
+    fest1: () => progress.fest >= 1, champion: () => progress.fest >= 5, trophy: () => progress.trophies.length > 0, daily: () => !!progress.daily,
     photo: () => photos > 0, runner: () => progress.runCaught >= 5, runking: () => Run.state.perfect, painter: () => progress.useArt, battle: () => G.state === 'duel' && C.duel.cuts >= 10,
   };
   function stickers(dt) {
@@ -65,10 +71,15 @@ export function makeExtras({ Run, scene, camera, renderer, draw, G, P, cam, once
   function openJournal(on) {
     journal = on; $('journal').hidden = !on; if (!on) { $('c').focus(); return; }
     $('jcount').textContent = owned.size === STICKERS.length ? 'Every sticker. The whole hill knows your name.' : `${owned.size} of ${STICKERS.length} stickers found. The grey ones say how to find them.`;
-    $('stickers').replaceChildren(...STICKERS.map(([id, name, how]) => {
-      const f = document.createElement('figure'), img = new Image(), cap = document.createElement('figcaption'), has = owned.has(id);
-      img.src = art[id][has ? 0 : 1]; img.alt = ''; cap.textContent = has ? name : how; if (!has) f.className = 'locked'; f.append(img, cap); return f;
-    }));
+    const fig = (src, name, how, has, cls) => { const f = document.createElement('figure'), img = new Image(), cap = document.createElement('figcaption'); img.src = src; img.alt = ''; cap.textContent = has ? name : how; f.className = (has ? '' : 'locked ') + (cls || ''); f.append(img, cap); return f; };
+    const sticker = ([id, name, how]) => fig(art[id][owned.has(id) ? 0 : 1], name, how, owned.has(id));
+    $('stickers').replaceChildren(...STICKERS.slice(0, FIRST).map(sticker)); $('stickers2').replaceChildren(...STICKERS.slice(FIRST).map(sticker));
+    // every kite design there is, and how to get the ones you have not got yet
+    const kites = [...C.PAPERS.map(([name, color, mark], i) => { const r = REWARDS.find(r => r[1].startsWith(name + ' ')), F = C.FEST[i - 8]; return [`${name} paper`, F ? `Beat ${F.name}` : `Find ${r?.[0]} marbles`, F ? progress.fest > i - 8 : !r || T.got.size >= r[0], { color, mark }, 4]; }),
+      ...C.FEST.map((F, i) => [`${F.name}'s kite`, `Catch it after beating ${F.name}`, progress.trophies.includes(i), { color: F.color, mark: F.mark }, F.m])];
+    kiteArt ||= kites.map(([, , , look, m]) => kiteTex(m, false, look).image.toDataURL());
+    $('kiteGallery').replaceChildren(...kites.map(([name, how, has], i) => fig(kiteArt[i], name, how, has, 'kite')));
+    $('kcount').textContent = `${kites.filter(k => k[2]).length} of ${kites.length} kites.`;
     $('jclose').focus({ preventScroll: true }); $('journal').firstElementChild.scrollTop = 0;
   }
   $('jBtn').onclick = () => openJournal(true); $('jclose').onclick = () => openJournal(false);

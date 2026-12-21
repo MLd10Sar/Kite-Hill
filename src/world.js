@@ -331,6 +331,9 @@ export function kiteTex(i, shadow, k = KITES[i]) {
     if (m === 4) { g.beginPath(); for (let q = 0; q < 10; q++) { const r = q % 2 ? 20 : 50, a = -Math.PI / 2 + q * Math.PI / 5; g.lineTo(Math.cos(a) * r, -8 + Math.sin(a) * r); } g.fill(); }
     if (m === 5) for (const [x, s] of [[-52, 0.75], [0, 1], [52, 0.75]]) { g.save(); g.translate(x, -14); g.scale(s, s); g.beginPath(); g.moveTo(-26, -26); g.lineTo(-11, -8); g.lineTo(0, -32); g.lineTo(11, -8); g.lineTo(26, -26); g.quadraticCurveTo(28, 22, 0, 24); g.quadraticCurveTo(-28, 22, -26, -26); g.fill(); g.fillRect(-3, 20, 6, 34); g.restore(); } // tulips
     if (m === 6) { g.beginPath(); g.arc(0, -8, 27, 0, 7); g.fill(); for (let q = 0; q < 12; q++) { g.save(); g.translate(0, -8); g.rotate(q * Math.PI / 6); g.beginPath(); g.moveTo(-7, -35); g.lineTo(0, -66); g.lineTo(7, -35); g.fill(); g.restore(); } }
+    if (m === 7) { g.lineWidth = 16; g.beginPath(); g.moveTo(0, -84); g.lineTo(88, -8); g.lineTo(0, 78); g.lineTo(-88, -8); g.closePath(); g.stroke(); g.lineWidth = 6; g.beginPath(); g.moveTo(0, -60); g.lineTo(62, -8); g.lineTo(0, 54); g.lineTo(-62, -8); g.closePath(); g.stroke(); }
+    if (m === 8) { g.lineWidth = 7; for (let q = -256; q <= 256; q += 34) { g.beginPath(); g.moveTo(q - 128, -128); g.lineTo(q + 128, 128); g.moveTo(q + 128, -128); g.lineTo(q - 128, 128); g.stroke(); } }
+    if (m === 9) { for (let q = 0; q < 8; q++) { g.save(); g.translate(0, -8); g.rotate(q * Math.PI / 4); g.beginPath(); g.ellipse(0, -30, 12, 24, 0, 0, 7); g.fill(); g.restore(); } g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(0, -8, 13, 0, 7); g.fill(); }
     g.restore();
     if (!shadow) { g.strokeStyle = 'rgba(80,45,40,.75)'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, -112); g.lineTo(0, 104); g.moveTo(-116, -8); g.quadraticCurveTo(0, -90, 116, -8); g.stroke(); }
   });

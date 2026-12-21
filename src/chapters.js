@@ -4,9 +4,20 @@ import { makePerson } from './people.js';
 import { REWARDS } from './play.js';
 
 const { damp, lerp, clamp } = THREE.MathUtils, R = (a, b) => a + Math.random() * (b - a), v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const PAPERS = [['Orange', '#f07a2b', '#fff1dc'], ['Turquoise', '#27b3b0', '#fff1dc'], ['Violet', '#8a5bd0', '#ffe9a8'], ['Rose', '#ee6f9b', '#5a1f4a'], ['White', '#fbf4e4', '#c8402f'], ['Lime', '#a8cf3a', '#3a3560'], ['Gold', '#f2c12e', '#8d2420'], ['Midnight', '#2b2f6b', '#ffe08a']];
-const ORBS = 12; // lights to catch; two are in the sky at a time
-const MARKS = ['Moon', 'Stripes', 'Peaks', 'Bars', 'Star', 'Tulip', 'Sun'], PARTS = ['Bamboo', 'Paste', 'String', 'Paper'];
+const PAPERS = [['Orange', '#f07a2b', '#fff1dc'], ['Turquoise', '#27b3b0', '#fff1dc'], ['Violet', '#8a5bd0', '#ffe9a8'], ['Rose', '#ee6f9b', '#5a1f4a'], ['White', '#fbf4e4', '#c8402f'], ['Lime', '#a8cf3a', '#3a3560'], ['Gold', '#f2c12e', '#8d2420'], ['Midnight', '#2b2f6b', '#ffe08a'],
+  ['Flame', '#e84a1c', '#ffd23f'], ['Indigo', '#3b3f9e', '#f6e7c1'], ['Jade', '#1f8a6a', '#f3c84c'], ['Saffron', '#f59d1b', '#7a1f3d'], ['Champion', '#b3202f', '#f2c12e']]; // the last five are festival prizes
+const ORBS = 12;
+// The kite festival: one named rival at a time. level sets how fast you must sweep to cut, need is how many cuts win.
+export const FEST = [
+  { name: 'Omid', style: 'Fast and fearless', line: 'Omid flies straight at you. Keep moving, and cross his string at speed.', color: '#e84a1c', mark: '#ffd23f', m: 1, need: 3, hp: 1, level: 0.15, wind: 'breeze', mood: 'day' },
+  { name: 'Nilab', style: 'Patient and precise', line: 'Nilab waits high and still, then dives. Her glass string is sharp, so never hang still.', color: '#3b3f9e', mark: '#f6e7c1', m: 0, need: 3, hp: 1, level: 0.35, sharp: 1.4, wind: 'calm', mood: 'day' },
+  { name: 'Zarif', style: 'Quick and slippery', line: 'Zarif never flies the same way twice, and darts off when you come close.', color: '#1f8a6a', mark: '#f3c84c', m: 2, need: 4, hp: 0.8, level: 0.5, wind: 'gusts', mood: 'dusk' },
+  { name: 'Pari', style: 'Calm and careful', line: 'Pari guards the air just below you. Her string is thick: hit it hard and often.', color: '#f59d1b', mark: '#7a1f3d', m: 3, need: 3, hp: 1.7, level: 0.45, wind: 'sunset', mood: 'dusk' },
+  { name: 'Ustad Karim', style: 'The old champion', line: 'The champion of the hill flies every style in turn. Five cuts wins the festival.', color: '#b3202f', mark: '#f2c12e', m: 6, need: 5, hp: 1.3, level: 0.7, sharp: 1.2, wind: 'gusts', mood: 'dusk' },
+];
+export const WINDS = { calm: ['Calm', 0.45], breeze: ['Gentle breeze', 1], gusts: ['Strong gusts', 1.7], sunset: ['Sunset breeze', 1.15] }; // name, gust strength
+const PRIZE = { Flame: 1, Indigo: 2, Jade: 3, Saffron: 4, Champion: 5, Lattice: 2, Rosette: 5 }; // festival rivals beaten to unlock // lights to catch; two are in the sky at a time
+const MARKS = ['Moon', 'Stripes', 'Peaks', 'Bars', 'Star', 'Tulip', 'Sun', 'Border', 'Lattice', 'Rosette'], PARTS = ['Bamboo', 'Paste', 'String', 'Paper'];
 
 /** Chapters two and three, plus the neighbours who come back at the end. */
 export function makeChapters(c) {
@@ -36,7 +47,7 @@ export function makeChapters(c) {
 
   /* ---------- the player's own kite ---------- */
   const twin = () => { const m = kites[0].mesh.clone(); m.material = new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide, fog: false }); m.visible = false; scene.add(m); return m; };
-  const mine = twin(), foe = twin(); foe.material.map = kiteTex(1, false, { color: '#231f3a', mark: '#4a4370' });
+  const mine = twin(), foe = twin(); mine.geometry = mine.geometry.clone(); const cloth = Float32Array.from(mine.geometry.attributes.position.array); foe.material.map = kiteTex(1, false, { color: '#231f3a', mark: '#4a4370' });
   const mineShadow = kites[0].shadow.clone(); mineShadow.material = kites[0].shadow.material.clone(); mineShadow.visible = false; scene.add(mineShadow);
   const mineString = makeString('#fff3da', 0.8), foeString = makeString('#1d1a30', 0.8); mineString.visible = foeString.visible = false;
   const design = { paper: 0, mark: 4, art: null };
@@ -106,9 +117,9 @@ export function makeChapters(c) {
 
   /* ---------- making the kite ---------- */
   const need = name => { const r = REWARDS.find(r => r[1].startsWith(name + ' ')); return r && fx.got.size < r[0] ? r[0] : 0; }; // locked until enough marbles
-  const sync = () => { for (const b of $('make').querySelectorAll('#papers button, #marks button')) { const n = need(b.name); b.disabled = !!n; b.textContent = n ? `${b.name} (${n})` : b.name; } $('paintOpen').setAttribute('aria-pressed', !!design.art); $('locked').hidden = fx.got.size >= 24; for (const key of ['paper', 'mark']) [...$(key + 's').children].forEach((b, i) => b.setAttribute('aria-pressed', i === design[key] && !(key === 'mark' && design.art))); };
+  const sync = () => { for (const b of $('make').querySelectorAll('#papers button, #marks button')) { const n = need(b.name), f = (PRIZE[b.name] || 0) > (c.progress.fest || 0); b.disabled = !!n || f; b.textContent = n ? `${b.name} (${n})` : f ? `${b.name} (festival)` : b.name; } $('paintOpen').setAttribute('aria-pressed', !!design.art); $('locked').hidden = fx.got.size >= 24; for (const key of ['paper', 'mark']) [...$(key + 's').children].forEach((b, i) => b.setAttribute('aria-pressed', i === design[key] && !(key === 'mark' && design.art))); };
   for (const [key, list] of [['paper', PAPERS.map(p => p[0])], ['mark', MARKS]]) $(key + 's').replaceChildren(...list.map((name, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = name; if (key === 'paper') { b.style.background = PAPERS[i][1]; b.style.color = ['#3b1420', '#0d2f33', '#fff', '#3b1420', '#3b2230', '#26330a', '#4a2410', '#ffe08a'][i]; }
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = name; if (key === 'paper') { b.style.background = PAPERS[i][1]; b.style.color = ['#3b1420', '#0d2f33', '#fff', '#3b1420', '#3b2230', '#26330a', '#4a2410', '#ffe08a', '#fff', '#fff', '#fff', '#3b1420', '#ffe08a'][i]; }
     b.name = name; b.onclick = () => { design[key] = i; if (key === 'mark') { design.art = null; c.progress.useArt = false; } sync(); paint(); sound.tone(i); }; return b;
   }));
   $('tie').onclick = () => { $('make').hidden = true; c.save(); if (G.ch === 2) finish(2); else if (G.ch === 3) { G.state = 'lamps'; showLamps(); } else startDuel(); };
@@ -144,7 +155,7 @@ export function makeChapters(c) {
       return false;
     }
     const k = input.keys, x = k.has('KeyD') + k.has('ArrowRight') - k.has('KeyA') - k.has('ArrowLeft') + input.stick.x, y = k.has('KeyW') + k.has('ArrowUp') - k.has('KeyS') - k.has('ArrowDown') - input.stick.y;
-    const gust = Math.sin(t * 0.7) * 2.2 + Math.sin(t * 1.9) * 1.1, w = span(), drag = Math.exp(-1.9 * dt); // screen right is -z from this camera
+    const gust = (Math.sin(t * 0.7) * 2.2 + Math.sin(t * 1.9) * 1.1) * windK + (windK > 1.5 ? Math.sin(t * 0.23) * 3 : 0), w = span(), drag = Math.exp(-1.9 * dt); // screen right is -z from this camera
     f.vz = (f.vz + (-clamp(x, -1, 1) * 15 + gust) * dt) * drag; f.vy = (f.vy + (clamp(y, -1, 1) * 13 - 1.2) * dt) * drag; f.z += f.vz * dt; f.y += f.vy * dt;
     if (Math.abs(f.z - MID) > w) f.vz *= -0.3; if (f.y < 13.8 || f.y > 25.5) f.vy *= -0.3;
     f.z = clamp(f.z, MID - w, MID + w); f.y = clamp(f.y, 13.8, 25.5);
@@ -166,12 +177,16 @@ export function makeChapters(c) {
   }
 
   /* ---------- kite battle: cross a rival string while moving fast and it cuts; hang still and yours does ---------- */
-  const RIVAL = ['#d6412f', '#7a5bd6', '#1f9a78', '#e08a1e'], duel = { lives: 3, cuts: 0, score: 0, mine: 1, combo: 0, comboT: 0, best: c.progress.best || 0, over: 0 };
+  const RIVAL = ['#d6412f', '#7a5bd6', '#1f9a78', '#e08a1e'], duel = { lives: 3, cuts: 0, score: 0, mine: 1, combo: 0, comboT: 0, best: c.progress.best || 0, over: 0, rival: null, won: false, danger: false };
+  let windK = 1; // 1 is the wind every mode had before the festival
   const rivals = RIVAL.map((color, i) => { const m = twin(); m.material.map = kiteTex([1, 3, 2, 0][i], false, { color, mark: '#241a36' }); const s = makeString(color, 0.9); s.visible = false; return { m, s, color, i, on: false, hp: 1, y: 19, z: MID, vy: 0, vz: 0, ty: 19, tz: MID, think: 0, fall: 0, back: 0, base: v3() }; });
-  const showDuel = () => goal([[`Strings ${'●'.repeat(Math.max(0, duel.lives))}${'○'.repeat(3 - Math.max(0, duel.lives))}`], [`Cut ${duel.cuts}`], [`Score ${duel.score}`], [`Best ${duel.best}`]]);
+  const fest = () => duel.rival !== null, showDuel = () => fest() ? goal([[FEST[duel.rival].name], [`Cuts ${duel.cuts} of ${FEST[duel.rival].need}`, duel.cuts >= FEST[duel.rival].need], [`Strings ${'●'.repeat(Math.max(0, duel.lives))}${'○'.repeat(3 - Math.max(0, duel.lives))}`], [`Wind: ${WINDS[FEST[duel.rival].wind][0]}`]]) : goal([[`Strings ${'●'.repeat(Math.max(0, duel.lives))}${'○'.repeat(3 - Math.max(0, duel.lives))}`], [`Cut ${duel.cuts}`], [`Score ${duel.score}`], [`Best ${duel.best}`]]);
   function startDuel() {
-    G.state = 'duel'; P.pos.copy(ROOF); P.pos.z -= 0.8; c.snapCamera(); Object.assign(duel, { lives: 3, cuts: 0, score: 0, mine: 1, combo: 0, comboT: 0, over: 0, from: G.t }); Object.assign(f, { y: 15, z: -58, vy: 6, vz: 0, cut: 0, snap: 0 }); f.safe = G.t + 3;
-    rivals.forEach((r, i) => { r.on = false; r.back = 1.5 + i * 2; r.fall = 0; }); orbs[0].got = 1; duel.heal = 9; input.clear(); meter(true); $('back').hidden = true; showDuel(); hint('Sweep fast across a rival string to cut it. Hang still and yours gets cut.', 9); sound.chime();
+    G.state = 'duel'; P.pos.copy(ROOF); P.pos.z -= 0.8; c.snapCamera(); const mode = G.mode || {}, F = FEST[mode.fest]; duel.rival = F ? mode.fest : null; duel.won = false; windK = F ? WINDS[F.wind][1] : mode.wind ? WINDS[mode.wind][1] : 1;
+    if (F) { const r = rivals[0]; if (r.m.material.map) r.m.material.map.dispose(); r.m.material.map = kiteTex(F.m, false, { color: F.color, mark: F.mark }); r.m.material.needsUpdate = true; r.s.material.uniforms.c.value.set(F.color); }
+    else { const r = rivals[0]; r.m.material.map.dispose(); r.m.material.map = kiteTex(1, false, { color: RIVAL[0], mark: '#241a36' }); r.s.material.uniforms.c.value.set(RIVAL[0]); }
+    Object.assign(duel, { lives: 3, cuts: 0, score: 0, mine: 1, combo: 0, comboT: 0, over: 0, from: G.t }); Object.assign(f, { y: 15, z: -58, vy: 6, vz: 0, cut: 0, snap: 0 }); f.safe = G.t + 3;
+    rivals.forEach((r, i) => { r.on = false; r.back = 1.5 + i * 2; r.fall = 0; }); orbs[0].got = 1; duel.heal = 9; input.clear(); meter(true); $('back').hidden = true; showDuel(); hint(F ? F.line : mode.daily ? `Today's challenge: score ${mode.target}. ${WINDS[mode.wind][0]}.` : 'Sweep fast across a rival string to cut it. Hang still and yours gets cut.', 9); sound.chime();
   }
   const A2 = v3(), B2 = v3(), C2 = v3(), D2 = v3();
   function crossing(a, b, p, q) { // do the two strings cross on screen? returns how far along the first, or -1
@@ -179,30 +194,44 @@ export function makeChapters(c) {
     const rx = B2.x - A2.x, ry = B2.y - A2.y, sx = D2.x - C2.x, sy = D2.y - C2.y, d = rx * sy - ry * sx; if (Math.abs(d) < 1e-6) return -1;
     const u = ((C2.x - A2.x) * sy - (C2.y - A2.y) * sx) / d, v = ((C2.x - A2.x) * ry - (C2.y - A2.y) * rx) / d; return u > 0.05 && u < 1 && v > 0.05 && v < 1 ? u : -1;
   }
+  function style(id, r, w) { // how each festival rival chooses where to fly next
+    if (id === 0) { r.think = R(0.6, 1.1); r.tz = f.z + R(-2, 2); r.ty = f.y + R(1, 3); r.a = 9; } // Omid hunts you all the time
+    else if (id === 1) { r.dive = !r.dive; r.think = r.dive ? 1.5 : R(2.4, 3.4); r.tz = r.dive ? f.z : MID + Math.sign(r.z - MID || 1) * w * 0.85; r.ty = r.dive ? f.y - 2 : 24.5; r.a = r.dive ? 11 : 5; } // Nilab waits, then dives
+    else if (id === 2) { const close = Math.hypot(r.z - f.z, r.y - f.y) < 4.5; r.think = R(0.35, 0.7); r.tz = close ? r.z + Math.sign(r.z - f.z || 1) * 6 : MID + R(-w, w); r.ty = close ? r.y + R(-3, 3) : R(15.5, 25); r.a = 9; } // Zarif jinks away
+    else { r.think = R(0.8, 1.2); r.tz = f.z + R(-1, 1); r.ty = f.y - 3.2; r.a = 6; } // Pari stays under you
+    r.tz = clamp(r.tz, MID - w, MID + w); r.ty = clamp(r.ty, 14.5, 25.5);
+  }
+  function festEnd() {
+    const F = FEST[duel.rival], last = duel.rival === FEST.length - 1; rivals.forEach(r => { r.on = false; }); meter(false);
+    if (duel.won) { c.progress.fest = Math.max(c.progress.fest || 0, duel.rival + 1); c.save(); sync(); }
+    finish(4, duel.won ? [last ? 'Champion' : `${F.name} is beaten.`, last ? 'of Kite Hill.' : `${duel.lives === 3 ? 'Not a string lost.' : duel.lives === 1 ? 'On your last string.' : 'Two strings left.'}`, `${F.name}'s kite is drifting down over the hill. Catch it before ${F.name === 'Ustad Karim' ? 'the kids' : F.name} can, and it is yours to keep.`, 'Chase the kite']
+      : [`${F.name} wins`, 'this time.', `${F.name} cut all three of your strings. Remember: ${F.line}`, 'Try again']);
+  }
   function fight(dt, t) {
-    if (duel.over > 0) { if ((duel.over -= dt) <= 0) { c.progress.best = duel.best = Math.max(duel.best, duel.score); c.save(); rivals.forEach(r => { r.on = false; }); meter(false); finish(4, [duel.cuts === 1 ? 'One kite cut.' : `${duel.cuts} kites cut.`, `${duel.score} points.`, duel.score >= duel.best && duel.score ? 'A new best on this roof. The whole hill saw it.' : `Your best is ${duel.best}. The wind is still good.`, 'Fly again']); } if (f.cut > 0) steer(dt, t); return null; }
-    const flying = steer(dt, t), speed = Math.hypot(f.vy, f.vz), level = Math.min(duel.cuts / 18, 1.5), need = 3.4 + level * 3.2, want = Math.min(4, 1 + Math.floor(duel.cuts / 3)), w = span(); let danger = false;
+    if (duel.over > 0) { if ((duel.over -= dt) <= 0) { if (fest()) { festEnd(); return null; } c.progress.best = duel.best = Math.max(duel.best, duel.score); const daily = c.onDuelEnd?.(duel.score); c.save(); rivals.forEach(r => { r.on = false; }); meter(false); finish(4, daily || [duel.cuts === 1 ? 'One kite cut.' : `${duel.cuts} kites cut.`, `${duel.score} points.`, duel.score >= duel.best && duel.score ? 'A new best on this roof. The whole hill saw it.' : `Your best is ${duel.best}. The wind is still good.`, 'Fly again']); } if (f.cut > 0) steer(dt, t); return null; }
+    const F = FEST[duel.rival], flying = steer(dt, t), speed = Math.hypot(f.vy, f.vz), level = F ? F.level : Math.min(duel.cuts / 18, 1.5), need = 3.4 + level * 3.2, want = F ? 1 : Math.min(4, 1 + Math.floor(duel.cuts / 3)), w = span(); let danger = false;
     if (duel.comboT > 0 && (duel.comboT -= dt) <= 0) duel.combo = 0;
     for (const r of rivals) {
       if (r.fall > 0) { r.fall -= dt; r.vy -= 5 * dt; r.y += r.vy * dt; r.z += (r.vz + Math.sin(t * 5) * 3) * dt; if (r.fall <= 0) { r.on = false; r.back = R(0.6, 2); } continue; }
-      if (!r.on) { if ((r.back -= dt) < 0 && rivals.filter(q => q.on).length < want) { const side = Math.random() < 0.5 ? -1 : 1; Object.assign(r, { on: true, hp: 1, y: R(16, 24), z: MID + side * (w + 3), vy: 0, vz: 0, think: 0 }); r.base.set(-21 - r.i, -3, MID + [-0.75, 0.75, -0.3, 0.35][r.i] * w * 1.5); } continue; }
-      if ((r.think -= dt) < 0) { r.think = R(1.2, 2.6) - level * 0.6; const hunt = Math.random() < 0.4 + level * 0.3; r.tz = clamp(hunt ? f.z + R(-3, 3) : MID + R(-w, w), MID - w, MID + w); r.ty = clamp(hunt ? f.y + R(0, 4) : R(15.5, 25), 14.5, 25.5); }
-      const a = 5 + level * 6, k = Math.exp(-1.5 * dt); r.vz = (r.vz + clamp(r.tz - r.z, -1, 1) * a * dt) * k; r.vy = (r.vy + clamp(r.ty - r.y, -1, 1) * a * dt) * k; r.z += r.vz * dt; r.y += r.vy * dt;
+      if (!r.on) { if ((!F || r.i === 0) && (r.back -= dt) < 0 && rivals.filter(q => q.on).length < want) { const side = Math.random() < 0.5 ? -1 : 1; Object.assign(r, { on: true, hp: F ? F.hp : 1, y: R(16, 24), z: MID + side * (w + 3), vy: 0, vz: 0, think: 0 }); r.base.set(-21 - r.i, -3, MID + [-0.75, 0.75, -0.3, 0.35][r.i] * w * 1.5); } continue; }
+      if (!F) r.a = 5 + level * 6; if ((r.think -= dt) < 0 && F) style(F === FEST[4] ? Math.floor(t / 5) % 4 : duel.rival, r, w); else if (r.think < 0) { r.think = R(1.2, 2.6) - level * 0.6; const hunt = Math.random() < 0.4 + level * 0.3; r.tz = clamp(hunt ? f.z + R(-3, 3) : MID + R(-w, w), MID - w, MID + w); r.ty = clamp(hunt ? f.y + R(0, 4) : R(15.5, 25), 14.5, 25.5); }
+      const a = r.a, k = Math.exp(-1.5 * dt); r.vz = (r.vz + clamp(r.tz - r.z, -1, 1) * a * dt) * k; r.vy = (r.vy + clamp(r.ty - r.y, -1, 1) * a * dt) * k; r.z += r.vz * dt; r.y += r.vy * dt;
       const u = flying ? crossing(c.hand(), mine.position, r.base, r.m.position) : -1; r.hit = u >= 0;
       if (u >= 0) {
         tmp.lerpVectors(c.hand(), mine.position, u); if (Math.random() < dt * 26) fx.burst(tmp, speed > need ? '#ffe08a' : '#ff6a4d', 2, 1.6);
         if (speed > need) { r.hp -= dt * (speed - 1.5) * 0.42; duel.mine -= dt * 0.16 * (1 + level); } // even a winning string wears
-        else if (t > (f.safe || 0)) { duel.mine -= dt * (0.28 + level * 0.3); danger = true; }
+        else if (t > (f.safe || 0)) { duel.mine -= dt * (0.28 + level * 0.3) * (F?.sharp || 1); danger = true; }
         if (r.hp <= 0) {
           r.fall = 2.2; r.vy = 2; duel.cuts++; duel.combo++; duel.comboT = 5; const pts = 100 * Math.min(duel.combo, 5); duel.score += pts; duel.mine = Math.min(1, duel.mine + 0.06); sound.cut(); sound.tone(Math.min(duel.combo * 2, 12)); fx.burst(r.m.position, r.color, 34, 5); showDuel();
-          hint(duel.combo > 1 ? `${duel.combo} in a row! +${pts}` : `Cut! +${pts}`, 2);
+          hint(F ? (duel.cuts >= F.need ? `${F.name}'s kite is cut free!` : `Cut! ${F.need - duel.cuts} more.`) : duel.combo > 1 ? `${duel.combo} in a row! +${pts}` : `Cut! +${pts}`, 2);
+          if (F && duel.cuts >= F.need && !duel.over) { duel.won = true; duel.over = 2.4; c.cheer?.(); }
         }
       }
     }
     const o = orbs[0]; if (!o.s.visible && (duel.heal -= dt) < 0) { duel.heal = 13 + level * 5; o.got = 0; o.i = Math.floor(R(0, 99)); o.s.visible = true; }
     if (o.s.visible && !o.got && Math.hypot(o.s.position.y - f.y, o.s.position.z - f.z) < 1.5) { o.got = 0.01; duel.mine = 1; duel.score += 50; sound.chime(); fx.burst(o.s.position, '#ffd98a', 20, 3); showDuel(); hint('String mended. +50', 2); }
     if (duel.mine <= 0) { duel.lives--; duel.combo = 0; duel.mine = 1; f.cut = 1.5; f.vy = 1; sound.cut(); fx.burst(mine.position, '#ffffff', 20, 3); showDuel(); if (duel.lives <= 0) duel.over = 2; else hint(duel.lives === 1 ? 'Last string.' : 'They cut you. Two strings left.', 3); }
-    $('cue').textContent = danger ? 'Move! They are cutting you' : 'Your string'; bar(duel.mine, danger || duel.mine < 0.35 ? '#e2553f' : '#4aa5ee');
+    duel.danger = danger; $('cue').textContent = danger ? 'Move! They are cutting you' : 'Your string'; bar(duel.mine, danger || duel.mine < 0.35 ? '#e2553f' : '#4aa5ee');
     return 'Snap';
   }
 
@@ -243,7 +272,8 @@ export function makeChapters(c) {
     if (G.state === 'make') { mine.scale.setScalar(0.5); mine.position.set(0.9, 1.85 + Math.sin(t * 1.5) * 0.03, camera.aspect < 1 ? -13.4 : -13.75); mine.rotation.set(0, -Math.PI / 2 + Math.sin(t * 0.9) * 0.25, Math.sin(t * 0.7) * 0.06); }
     else if (carry) { mine.scale.setScalar(0.36); hero.body.localToWorld(mine.position.set(0, 1.02, -0.3)); hero.body.getWorldQuaternion(mine.quaternion); mine.rotateY(Math.PI); mine.rotateZ(0.25); }
     else if (flying) {
-      mine.scale.setScalar(0.85); mine.position.set(FX, f.y, f.z); mine.lookAt(camera.position); mine.rotateZ(clamp(f.vz * 0.09, -0.9, 0.9) + (f.cut > 0 ? t * 7 : 0) + Math.sin(t * 2) * 0.05);
+      mine.scale.setScalar(0.85); mine.position.set(FX, f.y, f.z); mine.lookAt(camera.position); mine.rotateZ(clamp(f.vz * 0.09, -0.9, 0.9) + (f.cut > 0 ? t * 7 : 0) + Math.sin(t * 2) * 0.05 + (G.state === 'duel' && duel.mine < 0.35 ? Math.sin(t * 40) * 0.06 : 0)); mine.rotateX(clamp(f.vy * 0.03, -0.3, 0.3));
+      billow(Math.min(1, Math.hypot(f.vy, f.vz) / 9), t); mineString.material.uniforms.c.value.set(G.state === 'duel' && duel.danger ? '#ff8a6a' : '#fff3da');
       if (mineString.visible) mineString.set(grab(hero), mine.position, 0.7, 1.6);
       if (foe.visible) { foe.scale.setScalar(0.85); foe.position.set(FX, 19.2 + Math.sin(t * 0.8) * 5, MID + Math.sin(t * 0.55 + 1) * span() * 0.95); foe.lookAt(camera.position); foe.rotateZ(Math.sin(t) * 0.4); foeString.set(tmp.set(-24, -4, MID - span()), foe.position, 2, 1.2); }
     } else if (G.final) {
@@ -267,6 +297,12 @@ export function makeChapters(c) {
     }
   }
 
+  /** The paper bellies out with speed and its lower edge flutters. */
+  const cp = mine.geometry.attributes.position;
+  function billow(b, t) {
+    for (let q = 0; q < cp.count; q++) { const x = cloth[q * 3], y = cloth[q * 3 + 1]; cp.setZ(q, cloth[q * 3 + 2] - (0.12 + b * 0.3) * (1 - (x / 1.3) ** 2) * (1 - (y / 1.3) ** 2) + Math.sin(t * (9 + b * 8) + x * 2.4) * 0.05 * Math.max(0, -y / 1.3) * (0.4 + b)); }
+    cp.needsUpdate = true;
+  }
   /* bows on a trailing line: each point follows the one before it */
   const TN = 9, knots = Array.from({ length: TN }, () => v3()), bows = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial({ fog: false }), TN), tailLine = makeString('#fff3da', 0.8), o3 = new THREE.Object3D(), tint = new THREE.Color(); bows.frustumCulled = false; scene.add(bows);
   function moveTail(dt, t) {
@@ -280,7 +316,7 @@ export function makeChapters(c) {
   function reset(n, final) {
     task = null; ride = -1; wait = count = 0; G.parts = []; $('make').hidden = true; meter(false, c.touch ? 'Let go' : 'Let go (Esc)'); goal(null);
     for (const g of [...Object.values(ghosts), ...Object.values(folk)]) g.root.visible = false; folk.kid.root.visible = !!final; folkBlocks.forEach(b => { b.off = !final; });
-    lanterns.visible = false; orbs.forEach((o, k) => { o.i = k; o.s.visible = false; }); rivals.forEach(r => { r.on = false; r.fall = 0; }); spool.visible = true;
+    lanterns.visible = false; orbs.forEach((o, k) => { o.i = k; o.s.visible = false; }); rivals.forEach(r => { r.on = false; r.fall = 0; }); spool.visible = true; windK = 1; duel.rival = null;
     world.lamps.forEach(l => { setLamp(l, false); l.light.visible = n === 3 && !final; });
     sync(); paint();
     if (final) return;
@@ -288,5 +324,5 @@ export function makeChapters(c) {
     if (n === 3) { G.state = 'lamps'; P.pos.set(0.1, 0, -11.5); showLamps(); hint('The lamps went out, and your kite is ready. Light the way up.', 8); }
     if (n === 4) { G.state = 'make'; P.pos.set(0.6, 0, -15.4); $('make').hidden = false; $('papers').firstElementChild.focus(); }
   }
-  return { repaint: () => { sync(); paint(); }, duel, rivals, update, people, kite, reset, leave, folk, design, f, orbs, orbAt, TASKS, swing, foe, get beat() { return beat; }, get fill() { return fill; } };
+  return { FEST, WINDS, PAPERS, MARKS, startDuel, repaint: () => { sync(); paint(); }, duel, rivals, update, people, kite, reset, leave, folk, design, f, orbs, orbAt, TASKS, swing, foe, get beat() { return beat; }, get fill() { return fill; } };
 }

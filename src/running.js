@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { groundAt, canStand, kiteTex } from './world.js';
 import { makePerson } from './people.js';
 
-const { clamp, lerp, damp } = THREE.MathUtils, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = (a, b) => a + Math.random() * (b - a);
+const { clamp, lerp, damp } = THREE.MathUtils, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = (a, b) => a + rng() * (b - a);
+let rng = Math.random; // the daily challenge swaps in a seeded one so everybody gets the same kites
 // The one route up the hill, from the bottom of the lane to the roof. Rival kids run along it, so they never get stuck.
 const PATH = [[0.3, 7], [0.3, -10], [0, -18], [0.2, -30.5], [0.6, -40], [1.6, -42.5], [1.6, -55.2], [2.6, -56.7], [6, -56.7], [7.9, -57.4]].map(([x, z]) => v3(x, 0, z));
 const LEN = PATH.slice(1).map((p, i) => Math.hypot(p.x - PATH[i].x, p.z - PATH[i].z)), TOTAL = LEN.reduce((a, b) => a + b);
@@ -16,47 +17,53 @@ const KIDS = [['Omid', { tunic: '#5fb0c9', trim: '#2b5c86', cap: '#d9c7a0' }], [
 const PAPER = ['#e2463a', '#2f86d6', '#3fa65f', '#8a5bd0', '#ee6f9b', '#f07a2b'], ROUND = 8;
 
 /** Kite running: kites are cut in the sky, and you race the neighbourhood kids to catch them. */
-export function makeRunning({ scene, camera, G, P, hint, sound, $, T, progress, save, finish }) {
+export function makeRunning({ scene, camera, G, P, hint, sound, $, T, progress, save, finish, FEST, seeded }) {
   const kids = KIDS.map(([name, look]) => { const p = makePerson({ ...look, scale: 0.78 }); p.name = name; p.root.visible = false; scene.add(p.root); return p; });
   const kite = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide })); kite.visible = false; scene.add(kite);
   const tailPts = Array.from({ length: 12 }, () => v3()), tail = new THREE.Line(new THREE.BufferGeometry().setFromPoints(tailPts), new THREE.LineBasicMaterial({ color: 0xfff3da })); tail.frustumCulled = false; tail.visible = false; scene.add(tail);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 32), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.visible = false; scene.add(ring);
-  const S = { n: 0, caught: 0, lost: 0, score: 0, streak: 0, wait: 0, cur: null, perfect: false };
+  const S = { n: 0, caught: 0, lost: 0, score: 0, streak: 0, wait: 0, cur: null, perfect: false, round: ROUND, mode: {} };
   const tmp = v3(), hands = v3();
 
   function show() {
     $('goal').hidden = false;
-    $('goal').replaceChildren(...[`Kite ${Math.min(S.n + 1, ROUND)} of ${ROUND}`, `Caught ${S.caught} · Lost ${S.lost}`, `Score ${S.score}`, S.streak > 1 ? `Streak ×${S.streak}` : `Best ${progress.runBest}`].map((t, i) => { const s = document.createElement('span'); s.textContent = t; if (i === 3 && S.streak > 1) s.className = 'done'; return s; }));
+    const m = S.mode; $('goal').replaceChildren(...(m.chase != null ? [`${FEST[m.chase].name}'s kite`, 'Catch it first'] : [`Kite ${Math.min(S.n + 1, S.round)} of ${S.round}`, `Caught ${S.caught} · Lost ${S.lost}`, `Score ${S.score}`, m.daily ? `Today: catch ${m.target}` : S.streak > 1 ? `Streak ×${S.streak}` : `Best ${progress.runBest}`]).map((t, i) => { const s = document.createElement('span'); s.textContent = t; if (i === 3 && S.streak > 1) s.className = 'done'; return s; }));
   }
   function spawn() {
-    const level = S.n / (ROUND - 1), gold = S.n >= 2 && Math.random() < 0.25, land = v3();
+    const chase = FEST[S.mode.chase], level = chase ? 0.55 : S.n / (ROUND - 1), gold = !chase && S.n >= 2 && rng() < (S.mode.gold ?? 0.25), land = v3();
     let s = 0, ground = null;
     for (let k = 0; k < 60 && ground === null; k++) { // a spot on the route, nudged sideways where the ground is wide (the terrace), away from the player
       s = R(4, TOTAL - 1); along(s, land); const x = land.x + (land.z < -30.5 && land.z > -40 ? R(-7, 0.5) : R(-1.4, 1.4)), y = groundAt(x, land.z);
       if (y !== null && canStand(x, land.z, y) && Math.hypot(x - P.pos.x, land.z - P.pos.z) > 9) { land.x = x; ground = y; }
     }
     if (ground === null) { along(s, land); ground = groundAt(land.x, land.z) ?? 0; } // shortcut: route points are always walkable, so this fallback is safe
-    const color = gold ? '#f2c12e' : PAPER[S.n % PAPER.length]; if (kite.material.map) kite.material.map.dispose(); kite.material.map = kiteTex(Math.floor(R(0, 5)), false, { color, mark: gold ? '#fff4c0' : '#fff1dc' }); kite.material.needsUpdate = true;
-    const kid = kids[S.n % kids.length], ps = project(P.pos), gap = lerp(24, 13, level);
+    const color = gold ? '#f2c12e' : PAPER[S.n % PAPER.length]; if (kite.material.map) kite.material.map.dispose(); kite.material.map = chase ? kiteTex(chase.m, false, { color: chase.color, mark: chase.mark }) : kiteTex(Math.floor(R(0, 5)), false, { color, mark: gold ? '#fff4c0' : '#fff1dc' }); kite.material.needsUpdate = true;
+    const kid = chase ? kids[Math.min(S.mode.chase, 3)] : kids[S.n % kids.length], ps = project(P.pos), gap = chase ? 18 : lerp(24, 13, level);
     let ks = ps < s ? s + gap : s - gap; if (ks > TOTAL || ks < 0) ks = ps < s ? s - gap : s + gap; ks = clamp(ks, 0, TOTAL); // the kid comes from the far side when there is room
     along(ks, kid.root.position); kid.root.position.y = groundAt(kid.root.position.x, kid.root.position.z) ?? ground; kid.root.visible = true;
     S.cur = { land, ground, s, gold, kid, ks, speed: lerp(3.3, 4.6, level), y: ground + 15, phase: 'fall', t: 0 };
-    sound.cut(); hint(`${gold ? 'A golden kite' : 'A kite'} is cut! ${kid.name} is running for it.`, 4);
+    sound.cut(); hint(chase ? `There it goes! ${kid.name} is running for it.` : `${gold ? 'A golden kite' : 'A kite'} is cut! ${kid.name} is running for it.`, 4);
   }
   function resolve(won) {
     const c = S.cur; c.phase = won ? 'won' : 'lost'; c.t = 0; ring.visible = false;
-    if (won) { const pts = (c.gold ? 300 : 100) + S.streak * 50; S.caught++; S.streak++; S.score += pts; progress.runCaught++; save(); sound.chime(); sound.tone(Math.min(S.streak * 2, 12)); T.burst(kite.position, c.gold ? '#ffd23f' : '#ffffff', 30, 3); hint(`Caught! +${pts}`, 2); }
+    if (won) { const pts = (c.gold ? 300 : 100) + S.streak * 50; S.caught++; S.streak++; S.score += pts; if (S.mode.chase == null) progress.runCaught++; save(); sound.chime(); sound.tone(Math.min(S.streak * 2, 12)); T.burst(kite.position, c.gold ? '#ffd23f' : '#ffffff', 30, 3); hint(`Caught! +${pts}`, 2); }
     else { S.lost++; S.streak = 0; sound.chime(false); hint(`${c.kid.name} got it first.`, 2.5); }
     show();
   }
   function end() {
+    const m = S.mode; $('goal').hidden = true;
+    if (m.chase != null) { // the festival kite: yours to keep, or back to its owner
+      const F = FEST[m.chase], next = FEST[m.chase + 1]; if (S.caught && !progress.trophies.includes(m.chase)) { progress.trophies.push(m.chase); progress.trophies.sort(); } save();
+      return finish(5, S.caught ? [`${F.name}'s kite`, 'is yours.', 'It will hang on your roof with the others.', next ? `Next: ${next.name}` : 'Fly the final again'] : [`${F.name}`, 'got there first.', 'The win still counts. Beat them again for another chance at the kite.', next ? `Next: ${next.name}` : 'Fly the final again']);
+    }
+    if (m.daily) { const done = S.caught >= m.target; if (done) progress.daily = m.day; save(); return finish(5, [`${S.caught} of ${S.round} kites.`, done ? "Today's challenge done." : `Today needed ${m.target}.`, done ? 'A new challenge comes with tomorrow.' : 'Same kites, same wind. Try again.', 'Try again']); }
     S.perfect = S.caught === ROUND; const best = S.score > progress.runBest; progress.runBest = Math.max(progress.runBest, S.score); save(); $('goal').hidden = true;
     finish(5, [S.perfect ? 'Every kite.' : `${S.caught} of ${ROUND} kites.`, `${S.score} points.`, S.perfect ? 'The kids are calling you the fastest on the hill.' : best ? 'A new best. Tomorrow the kids will run faster.' : `Your best is ${progress.runBest}. There is always another kite.`, 'Run again']);
   }
 
   function update(dt, t) {
     if (G.state !== 'run') { if (S.cur || kite.visible) stop(); return; }
-    if (!S.cur) { if ((S.wait -= dt) < 0) { if (S.n >= ROUND) { end(); return; } spawn(); show(); } return arrow(null); }
+    if (!S.cur) { if ((S.wait -= dt) < 0) { if (S.n >= S.round) { end(); return; } spawn(); show(); } return arrow(null); }
     const c = S.cur, k = c.kid, kp = k.root.position; c.t += dt;
     if (c.phase === 'fall' || c.phase === 'landed') {
       if (c.phase === 'fall') { c.y -= (c.gold ? 2.6 : 2) * dt; if (c.y <= c.ground + 0.12) { c.y = c.ground + 0.12; c.phase = 'landed'; } }
@@ -94,7 +101,11 @@ export function makeRunning({ scene, camera, G, P, hint, sound, $, T, progress, 
     el.style.transform = `translate(${(x * 0.5 + 0.5) * innerWidth}px,${(-y * 0.5 + 0.5) * innerHeight}px)`; el.firstElementChild.style.transform = `rotate(${ang}deg)`;
     el.lastElementChild.textContent = `${Math.round(target.distanceTo(P.pos))} m`;
   }
-  function start() { Object.assign(S, { n: 0, caught: 0, lost: 0, score: 0, streak: 0, wait: 3, cur: null, perfect: false }); G.state = 'run'; show(); hint('Kites get cut up there all afternoon. Catch each falling one before the other kids do.', 7); }
+  function start() {
+    const m = G.mode || {}; rng = m.daily ? seeded(m.seed) : Math.random;
+    Object.assign(S, { n: 0, caught: 0, lost: 0, score: 0, streak: 0, wait: m.chase != null ? 1 : 3, cur: null, perfect: false, mode: m, round: m.chase != null ? 1 : ROUND }); G.state = 'run'; show();
+    hint(m.chase != null ? `${FEST[m.chase].name}'s kite is falling somewhere over the hill. Find it before ${FEST[m.chase].name === 'Ustad Karim' ? 'the kids do' : 'they do'}.` : m.daily ? `Today's challenge: catch ${m.target} of 8.` : 'Kites get cut up there all afternoon. Catch each falling one before the other kids do.', 7);
+  }
   function stop() { S.cur = null; kite.visible = tail.visible = ring.visible = false; kids.forEach(k => { k.root.visible = false; }); arrow(null); }
   return { update, start, stop, state: S, kids, kite, along, project, TOTAL };
 }

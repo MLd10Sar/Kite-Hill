@@ -5,6 +5,7 @@ import { makeChapters } from './chapters.js';
 import { makePlay } from './play.js';
 import { makeExtras } from './extras.js';
 import { makeRunning } from './running.js';
+import { makeRooftop } from './rooftop.js';
 import * as sound from './sound.js';
 
 const $ = id => document.getElementById(id), { damp, lerp, clamp } = THREE.MathUtils;
@@ -91,7 +92,7 @@ const ray = makeString('#fff6d8', 0.8); ray.visible = false; let rayT = 0, rayKi
 // chapter 1: walk -> reel (can cancel and retry) -> gift -> home -> end
 // chapter 2: hunt <-> task, make -> end. chapter 3: lamps -> fly -> bloom -> home (final) -> end
 const MOVING = ['walk', 'home', 'hunt', 'lamps', 'run'], ON_ROOF = ['reel', 'gift', 'fly', 'bloom', 'duel'];
-const G = { ch: 1, final: false, parts: [], state: 'title', t: 0, found: false, reel: 0, cycle: 0, pulling: false, boyS: 0, boySpeed: 0, doorOpen: 0, gift: 0, gave: false, target: null, seen: {}, hintT: 0 };
+const G = { mode: null, ch: 1, final: false, parts: [], state: 'title', t: 0, found: false, reel: 0, cycle: 0, pulling: false, boyS: 0, boySpeed: 0, doorOpen: 0, gift: 0, gave: false, target: null, seen: {}, hintT: 0 };
 const P = { hop: 0, vh: 0, boost: 0, pos: v3(0, 0, 6.4), yaw: Math.PI, speed: 0, vx: 0, vz: 0, stride: 0 };
 const cam = { yaw: 0, pitch: 0.05, idle: 9, pos: v3(0, 1.8, 11), look: v3(0, 1.4, 0), dist: 4.6, blend: 0 };
 const keys = new Set(), stick = { x: 0, y: 0 }; let useHeld = false, useTap = false;
@@ -110,20 +111,22 @@ export function reset(n = G.ch, final = false) {
   P.pos.set(0, 0, 6.4); P.yaw = Math.PI; P.speed = P.vx = P.vz = 0; cam.yaw = 0; cam.pitch = 0.05; cam.blend = 0; cam.idle = 9;
   blue.near = grip = 0; boy.root.visible = true; boy.root.position.copy(ROOF); boy.root.rotation.y = ROOF_YAW; world.sandals.visible = true; roofShadow.visible = false; ray.visible = false;
   $('back').hidden = $('meter').hidden = $('end').hidden = true; $('end').style.opacity = 0; useHeld = useTap = false; keys.clear();
-  mood(final ? 'day' : ['day', 'dusk', 'night', 'dusk', 'day'][n - 1]); P.hop = P.vh = P.boost = 0; C.reset(n, final);
+  mood(final ? 'day' : n === 4 && C.FEST[G.mode?.fest] ? C.FEST[G.mode.fest].mood : ['day', 'dusk', 'night', 'dusk', 'day'][n - 1]); P.hop = P.vh = P.boost = 0; C.reset(n, final);
   if (n === 5) Run.start();
   if (n === 4) kites.forEach(k => { k.mesh.visible = strings[k.i].visible = false; });
   if (final) { Object.assign(G, { state: 'home', gave: true, found: true }); G.linger = 4; P.pos.set(9.6, 12, -58.3); P.yaw = -Math.PI / 2; cam.yaw = Math.PI / 2; boy.root.visible = false; hint('The next afternoon. He is waiting for you.', 7); }
   else if (n === 1) hint('Five kites over the hill. Walk up and take a closer look.', 7);
   if (!final && n < 4) { progress.ch = n; save(); }
 }
-const progress = { ch: 1, marbles: [], cat: false, best: 0, stickers: [], flutters: 0, art: '', useArt: false };
-try { Object.assign(progress, JSON.parse(localStorage.getItem('kite-hill') || '{}')); } catch { /* private mode: play without saving */ }
-const save = () => { try { localStorage.setItem('kite-hill', JSON.stringify({ ch: progress.ch, paper: C.design.paper, mark: C.design.mark, marbles: progress.marbles, cat: progress.cat, best: progress.best, runBest: progress.runBest, runCaught: progress.runCaught, stickers: progress.stickers, flutters: progress.flutters, art: progress.art, useArt: progress.useArt })); } catch { /* as above */ } };
+// Save version 2 adds fest, trophies and daily. A version 1 save has none of them and gets their defaults; nothing it had is dropped.
+const progress = { v: 2, ch: 1, marbles: [], cat: false, best: 0, stickers: [], flutters: 0, art: '', useArt: false, fest: 0, trophies: [], daily: '' };
+try { const old = JSON.parse(localStorage.getItem('kite-hill') || '{}'); if (old && typeof old === 'object' && !Array.isArray(old)) Object.assign(progress, old); } catch { /* private mode or a damaged save: play without it */ }
+const save = () => { try { localStorage.setItem('kite-hill', JSON.stringify({ ch: progress.ch, paper: C.design.paper, mark: C.design.mark, marbles: progress.marbles, cat: progress.cat, best: progress.best, runBest: progress.runBest, runCaught: progress.runCaught, stickers: progress.stickers, flutters: progress.flutters, art: progress.art, useArt: progress.useArt, v: 2, fest: progress.fest, trophies: progress.trophies, daily: progress.daily })); } catch { /* as above */ } };
 const fade = fn => { if (TEST) return fn(); $('fade').style.opacity = 1; setTimeout(() => { fn(); $('fade').style.opacity = 0; }, 800); };
 
 /* ---------- input ---------- */
 addEventListener('keydown', e => {
+  if (e.code === 'Escape' && !$('fest').hidden) { openFest(false); return; }
   if (X.key(e)) return;
   if (G.state === 'title' || G.state === 'end' || G.state === 'make') return;
   if (e.target.tagName === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter')) return;
@@ -157,10 +160,46 @@ if (touch) {
   s.addEventListener('pointerdown', e => { s.setPointerCapture(e.pointerId); move(e); }); s.addEventListener('pointermove', e => { if (s.hasPointerCapture(e.pointerId)) move(e); });
   for (const n of ['pointerup', 'pointercancel']) s.addEventListener(n, () => { stick.x = stick.y = 0; knob.style.transform = ''; });
 }
-const begin = n => { sound.start(); $('title').style.opacity = 0; setTimeout(() => { $('title').hidden = true; }, 700); $('hud').hidden = false; $('c').focus(); reset(n); };
+const begin = (n, mode = null) => { G.mode = mode; $('fest').hidden = true; sound.start(); $('title').style.opacity = 0; setTimeout(() => { $('title').hidden = true; }, 700); $('hud').hidden = false; $('c').focus(); reset(n); };
 $('go').addEventListener('click', () => begin(progress.ch));
 document.querySelectorAll('#chapters button').forEach((b, i) => b.addEventListener('click', () => begin(i + 1)));
-$('again').addEventListener('click', () => fade(() => { reset(G.ch >= 4 ? G.ch : G.ch % 3 + 1); if (G.ch !== 4) $('c').focus(); }));
+$('again').addEventListener('click', () => fade(() => {
+  const m = G.mode || {};
+  if (m.fest != null && G.ch === 4) { if (C.duel.won) G.mode = { chase: m.fest }; reset(C.duel.won ? 5 : 4); } // won: chase the kite. lost: back to the bench
+  else if (m.chase != null) { G.mode = { fest: Math.min(m.chase + 1, C.FEST.length - 1) }; reset(4); } // on to the next rival
+  else reset(G.ch >= 4 ? G.ch : G.ch % 3 + 1);
+  if (G.ch !== 4) $('c').focus();
+}));
+
+/* ---------- festival ladder and the daily challenge ---------- */
+const seeded = a => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; // mulberry32
+/** Same date, same challenge on every device. Pure: depends only on the date. */
+export function dailyFor(d) {
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, seed = +day.replaceAll('-', ''), r = seeded(seed);
+  r(); const wind = ['calm', 'breeze', 'gusts', 'sunset'][Math.floor(r() * 4)];
+  if (r() < 0.5) { const target = 4 + Math.floor(r() * 3); return { daily: true, day, seed, ch: 5, target, gold: 0.15 + Math.floor(r() * 4) * 0.08, text: `Catch ${target} of 8 falling kites` }; }
+  const target = 600 + 100 * Math.floor(r() * 8); return { daily: true, day, seed, ch: 4, target, wind, text: `Score ${target} in a kite battle · ${C.WINDS[wind][0]}` };
+}
+function dailyBattleEnd(score) {
+  const m = G.mode; if (!m?.daily) return null; const done = score >= m.target; if (done) progress.daily = m.day; save();
+  return [`${score} points.`, done ? "Today's challenge done." : `Today needed ${m.target}.`, done ? 'A new challenge comes with tomorrow.' : 'Same wind tomorrow? No. Try again today.', 'Try again'];
+}
+const today = () => dailyFor(new Date());
+function showDaily() { const d = today(); $('daily').textContent = `${progress.daily === d.day ? '✓ ' : ''}Daily: ${d.text}`; }
+$('daily').addEventListener('click', () => { const d = today(); begin(d.ch, d); });
+function openFest(on) {
+  $('fest').hidden = !on; if (!on) { $('festBtn').focus(); return; }
+  const done = progress.fest; $('festNote').textContent = done >= C.FEST.length ? 'You are the champion of Kite Hill. Fly any rival again.' : `Beat each rival to unlock the next, and a new kite paper. ${progress.trophies.length} of ${C.FEST.length} kites caught.`;
+  $('ladder').replaceChildren(...C.FEST.map((F, i) => {
+    const li = document.createElement('li'), img = new Image(), text = document.createElement('div'), b = document.createElement('button'), open = i <= done;
+    img.src = kiteTex(F.m, false, { color: F.color, mark: F.mark }).image.toDataURL(); img.alt = ''; if (!open) li.className = 'locked';
+    text.innerHTML = `<b></b><span></span>`; text.firstChild.textContent = F.name + (progress.trophies.includes(i) ? ' · kite caught' : i < done ? ' · beaten' : ''); text.lastChild.textContent = open ? `${F.style}. Wind: ${C.WINDS[F.wind][0].toLowerCase()}.` : `Beat ${C.FEST[i - 1].name} first`;
+    b.type = 'button'; b.className = 'go'; b.textContent = i < done ? 'Fly again' : 'Fly'; b.disabled = !open; b.onclick = () => begin(4, { fest: i });
+    li.append(img, text, b); return li;
+  }));
+  $('ladder').querySelector('button:not(:disabled)')?.focus();
+}
+$('festBtn').addEventListener('click', () => openFest(true)); $('festClose').addEventListener('click', () => openFest(false));
 
 /* ---------- the mystery ---------- */
 const onTerrace = () => P.pos.z < -29 && P.pos.z > -43 && Math.abs(P.pos.y - 5) < 0.8;
@@ -352,7 +391,8 @@ export function step(dt) {
   if (G.ch === 1 || G.final) updateBoy(dt, t);
   C.people(dt, t);
   if (G.state === 'title') titleCamera(t); else moveCamera(dt);
-  camera.updateMatrixWorld(); updateKites(dt, t); C.kite(dt, t); world.birds(t); moveSun();
+  camera.updateMatrixWorld(); updateKites(dt, t); C.kite(dt, t); world.birds(t); moveSun(); Roof.update(t);
+  if (P.pos.y > 11.5 && MOVING.includes(G.state) && (progress.trophies.length || progress.fest)) once('myroof', `Your roof. ${progress.trophies.length ? `${progress.trophies.length} festival ${progress.trophies.length === 1 ? 'kite hangs' : 'kites hang'} on the line.` : 'A lantern for every rival you beat.'}`, 5);
   const open = G.doorOpen; world.door.forEach((d, i) => { const s = i ? 1 : -1; d.rotation.y = damp(d.rotation.y, -Math.PI / 2 + s * -1.15 * open, 2.5, dt); });
   if (G.hintT > 0 && (G.hintT -= dt) <= 0) $('hint').style.opacity = 0;
   if (touch) $('hop').hidden = !MOVING.includes(G.state);
@@ -375,18 +415,24 @@ for (const k of ['runBest', 'runCaught']) if (!(Number.isInteger(progress[k]) &&
 if (!Array.isArray(progress.stickers)) progress.stickers = []; if (!(Number.isInteger(progress.flutters) && progress.flutters >= 0)) progress.flutters = 0;
 if (typeof progress.art !== 'string' || !progress.art.startsWith('data:image/png;base64,')) progress.art = ''; progress.useArt = progress.useArt === true && !!progress.art;
 if (!Array.isArray(progress.marbles)) progress.marbles = []; progress.marbles = progress.marbles.filter(i => Number.isInteger(i) && i >= 0 && i < 24);
+progress.cat = progress.cat === true; if (!(Number.isInteger(progress.best) && progress.best >= 0)) progress.best = 0;
+if (!(Number.isInteger(progress.fest) && progress.fest >= 0 && progress.fest <= 5)) progress.fest = 0;
+progress.trophies = Array.isArray(progress.trophies) ? [...new Set(progress.trophies.filter(i => Number.isInteger(i) && i >= 0 && i < 5))].sort() : [];
+if (typeof progress.daily !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(progress.daily)) progress.daily = ''; progress.v = 2;
 const T = makePlay({ scene, G, P, hint, once, sound, $, progress, save: () => save(), moving: () => MOVING.includes(G.state) });
 const grip2 = v3(), C = makeChapters({
   fx: T, progress, snapCamera: () => { cam.blend = 1; }, hand: () => hero.arms[0].el.localToWorld(grip2.set(0, -0.25, 0.03)),
   scene, camera, world, G, P, hint, once, boy, spool, hero, kites, sound, $, makeString, finish, touch, ROOF, ROOF_YAW, place, wallZ, save: () => save(),
-  startFinal: () => fade(() => reset(3, true)), input,
+  startFinal: () => fade(() => reset(3, true)), input, cheer: () => sound.cheer(), onDuelEnd: dailyBattleEnd,
 });
-for (const [k, max] of [['paper', 8], ['mark', 7]]) if (Number.isInteger(progress[k]) && progress[k] >= 0 && progress[k] < max) C.design[k] = progress[k];
+for (const [k, max] of [['paper', C.PAPERS.length], ['mark', C.MARKS.length]]) if (Number.isInteger(progress[k]) && progress[k] >= 0 && progress[k] < max) C.design[k] = progress[k];
 if (![1, 2, 3].includes(progress.ch)) progress.ch = 1;
 if (progress.ch > 1) $('go').textContent = `Continue: chapter ${progress.ch}`;
-const Run = makeRunning({ scene, camera, G, P, hint, sound, $, T, progress, save: () => save(), finish });
+showDaily();
+const Run = makeRunning({ scene, camera, G, P, hint, sound, $, T, progress, save: () => save(), finish, FEST: C.FEST, seeded });
+const Roof = makeRooftop({ scene, progress, FEST: C.FEST });
 const X = makeExtras({ Run, scene, camera, renderer, draw, G, P, cam, once, hint, sound, $, progress, save: () => save(), T, C, MOVING, touch });
 mood('day'); C.reset(1); boy.root.position.copy(ROOF); boy.root.rotation.y = ROOF_YAW; step(0.016); draw();
 $('mono').hidden = true; $('title').hidden = false;
-if (TEST) window.kite = { Run, X, C, T, progress, $, finish, G, P, cam, kites, keys, step, draw, reset, groundAt, canStand, renderer, camera, world, boy, use: v => { useHeld = v; if (v) useTap = true; }, pathLen };
+if (TEST) window.kite = { Roof, dailyFor, openFest, save, Run, X, C, T, progress, $, finish, G, P, cam, kites, keys, step, draw, reset, groundAt, canStand, renderer, camera, world, boy, use: v => { useHeld = v; if (v) useTap = true; }, pathLen };
 else requestAnimationFrame(n => { last = n; loop(n + 16); });

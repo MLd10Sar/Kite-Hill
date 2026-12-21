@@ -64,3 +64,6 @@ export function update(wind, tension, bright) {
     nextNote = t + [0.45, 0.9, 0.9, 1.35, 2.2][Math.floor(Math.random() * 5)] * (bright ? 0.7 : 1.15);
   }
 }
+
+/** The roofs cheer: a swell of distant voices (band-passed noise bursts) under a rising run. */
+export const cheer = () => { if (!ctx) return; for (let k = 0; k < 10; k++) hiss(700 + (k % 3) * 400, 0.5, 0.12 + (k % 4) * 0.04, k * 0.09); [0, 2, 4, 7, 9, 11, 14].forEach((k, i) => pluck(note(k + 7), ctx.currentTime + 0.25 + i * 0.09, 0.22)); };
