@@ -10,7 +10,7 @@ A short 3D browser game set on a hillside inspired by old Kabul. One kite in the
 - Marbles, a cat, football, pigeons, toys, butterflies, 24 journal stickers
 - Kite painter, 13 papers and 10 marks (some are festival prizes), a kite collection in the journal, photo mode with filters
 - Cel-shaded, painted look and plucked-lute music, all generated in code
-- One file (`index.html`, about 720 KB). No server, no internet needed
+- One file (`index.html`, about 800 KB). No server, no internet needed
 
 Created by **BhmN**.
 
