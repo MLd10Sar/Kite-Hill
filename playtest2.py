@@ -52,7 +52,7 @@ G.mode=m; k.reset(5); n=0; while(G.state==='run'&&n++<30*200){ const c=S.cur; if
 ok(k.progress.daily===m.day,'daily done is saved '+k.progress.daily);
 // stickers and journal
 k.progress.fest=5; run(1); ok(['fest1','champion','trophy','daily'].every(i=>k.X.owned.has(i)),'festival stickers awarded');
-k.X.openJournal(true); ok($('stickers').children.length===18&&$('stickers2').children.length===6&&$('kiteGallery').children.length===18,'journal: 18 + 6 stickers, 18 kites'); k.X.openJournal(false);
+k.X.openJournal(true); ok($('stickers').children.length===18&&$('stickers2').children.length===7&&$('kiteGallery').children.length===18,'journal: 18 + 7 stickers, 18 kites'); k.X.openJournal(false);
 // the save on disk
 const saved=JSON.parse(localStorage.getItem('kite-hill')); ok(saved.v===2&&saved.fest===5&&Array.isArray(saved.trophies)&&saved.daily===m.day,'save on disk is version 2');
 // lantern flight
@@ -62,6 +62,15 @@ const saved=JSON.parse(localStorage.getItem('kite-hill')); ok(saved.v===2&&saved
   let s=0; while(G.state==='glide'&&s<200){ keys.clear(); tick(); roofOK(); s+=dt } ok(G.state==='end'&&low===0&&far===0,'no hands: flight ends by itself after '+s.toFixed(0)+' s with '+Z.lit+' lit, never lost or underground ('+low+','+far+')');
   const pilot=(late)=>{ k.reset(6); let s=0,c=0; while(G.state==='glide'&&s<300){ if((c+=dt)>late){ c=0; keys.clear(); if(!Z.over){ const l=Fly.lamps.filter(l=>!l.lit).sort((a,b)=>Math.hypot(a.x-K.p.x,a.z-K.p.z)-Math.hypot(b.x-K.p.x,b.z-K.p.z))[0]; if(l){ const w=Math.atan2(-(l.z-K.p.z),-(l.x-K.p.x)),d=Math.atan2(Math.sin(w-K.h),Math.cos(w-K.h)),y=l.y+Math.hypot(l.x-K.p.x,l.z-K.p.z)*.12; if(d>.1)keys.add('KeyD'); if(d<-.1)keys.add('KeyA'); if(K.p.y<y-1)keys.add('KeyW'); if(K.p.y>y+1)keys.add('KeyS') } } } tick(); roofOK(); s+=dt } keys.clear(); return Z.lit+' in '+s.toFixed(0)+' s' };
   const quick=pilot(0), n1=Z.lit; run(1); ok(n1>=12&&k.progress.glow===n1&&k.X.owned.has('lantern'),'a good pilot lights '+quick+'; best and sticker saved'); ok($('won').children.length>0,'the end screen shows what was earned'); const slowRun=pilot(.5); ok(Z.lit>0,'a slow pilot (half-second reactions) lights '+slowRun);
+  // every light has a name
+  const LAST=26, known=Fly.known, meetAt=(i)=>{ const l=Fly.lamps[i]; K.p.set(l.x,l.y+1,l.z); tick() }; known.clear(); k.progress.names=[];
+  k.reset(6); run(.5); meetAt(3); ok(known.has(3)&&$('hint').textContent.startsWith('Daud'),'lighting a roof introduces who lives there'); meetAt(LAST); ok(!known.has(LAST)&&Z.lit===2,'the kite maker stays closed until he is the last');
+  Z.fuel=.01; run(12); ok(G.state==='end'&&$('endText').textContent.includes('1 new neighbour'),'the end screen counts new neighbours'); ok(JSON.parse(localStorage.getItem('kite-hill')).names.join()==='3','neighbours are saved');
+  for(let i=0;i<30;i++) if(i!==LAST) known.add(i); k.reset(6); run(.5); ok($('hint').textContent.includes('One window left')&&!Fly.blue.on,'with 29 met, the game points to the last window'); meetAt(LAST); const said=new Set(); for(let i=0;i<30*22;i++){ tick(); said.add($('hint').textContent) }
+  ok(known.size===30&&Fly.blue.on>0&&[...said].some(x=>x.includes('whoever comes to fly it')),'the kite maker tells you about the first kite and sends the blue one'); ok(k.X.owned.has('names'),'sticker for meeting everybody');
+  Fly.stop(); k.reset(6); run(1); ok(Fly.blue.m.visible,'the blue kite flies with you from now on'); { const [a,b]=Fly.warm[0]; K.p.set(a,0,b); const v=K.v,y=K.p.y; tick(); ok(K.v>v+5,'warm air throws you up'); run(.6); ok(K.p.y>y+3,'and you climb '+(K.p.y-y).toFixed(1)+' m') }
+  k.reset(3); tick(); ok(Fly.lamps.every(l=>l.glow.visible),'chapter 3: everybody you met keeps a light on in the valley'); k.reset(1); tick(); ok(Fly.lamps.every(l=>!l.glow.visible),'no lanterns by day');
+  k.X.openJournal(true); ok($('pins').children.length===30&&$('pins').querySelectorAll('.met').length===30,'journal map: 30 lights'); $('pins').children[4].click(); ok($('who').textContent==='Bibi Gul','touching a light on the map says who lives there'); k.X.openJournal(false);
   ok(low===0&&far===0,'never underground or lost ('+low+','+far+')'); k.reset(6); run(3); k.reset(1); tick(); ok(!Fly.lamps[0].glow.visible&&G.state==='walk'&&k.kites[0].mesh.visible,'leaving the flight puts the hill back'); }
 ok(!$('goal').hidden&&$('goal').textContent.includes('no shadow'),'chapter 1 says what to look for'); ok($('papers').children[8].firstChild.tagName==='CANVAS','the bench shows real kites');
 return log }'''

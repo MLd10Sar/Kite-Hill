@@ -15,6 +15,7 @@ const STICKERS = [
   // festival stickers: shown in their own group after the first 18
   ['fest1', 'First win', 'Beat a festival rival', '#e84a1c', 'kite'], ['champion', 'Champion of the hill', 'Beat Ustad Karim', '#b3202f', 'crown'], ['trophy', 'Kite keeper', 'Catch a festival kite', '#1f8a6a', 'dash'], ['daily', 'Daily flyer', 'Finish a daily challenge', '#f59d1b', 'sun'],
   ['lantern', 'Lamplighter', 'Light 12 roofs in one lantern flight', '#e07b24', 'lantern'], ['valley', 'The whole valley', 'Light all 30 roofs in one flight', '#2b2f6b', 'lantern'],
+  ['names', 'Every light has a name', 'Meet all 30 neighbours on lantern flights', '#2f6fb5', 'door'],
 ];
 const FIRST = 18; // the original journal page
 const L = (g, a, b, c, d) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); }, O = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
@@ -61,7 +62,7 @@ export function makeExtras({ Fly, Run, scene, camera, renderer, draw, G, P, cam,
     kite1: () => G.state === 'end' && G.ch === 1, kite2: () => G.state === 'end' && G.ch === 2, kite3: () => G.state === 'end' && G.ch === 3,
     cat: () => T.cat.friend, goal: () => T.ball.goals >= 1, hattrick: () => T.ball.goals >= 3, marble12: () => T.got.size >= 12, marble24: () => T.got.size >= 24,
     pigeons: () => T.stats.pigeons, naan: () => P.boost > 0, knock: () => T.stats.knocks >= 3, fly1: () => progress.flutters >= 1, fly5: () => progress.flutters >= 5,
-    fest1: () => progress.fest >= 1, champion: () => progress.fest >= 5, trophy: () => progress.trophies.length > 0, daily: () => !!progress.daily, lantern: () => progress.glow >= 12 || (G.state === 'glide' && Fly().S.lit >= 12), valley: () => progress.glow >= 30,
+    fest1: () => progress.fest >= 1, champion: () => progress.fest >= 5, trophy: () => progress.trophies.length > 0, daily: () => !!progress.daily, lantern: () => progress.glow >= 12 || (G.state === 'glide' && Fly().S.lit >= 12), valley: () => progress.glow >= 30, names: () => progress.names.length >= 30,
     photo: () => photos > 0, runner: () => progress.runCaught >= 5, runking: () => Run.state.perfect, painter: () => progress.useArt, battle: () => G.state === 'duel' && C.duel.cuts >= 10,
   };
   function stickers(dt) {
@@ -74,7 +75,7 @@ export function makeExtras({ Fly, Run, scene, camera, renderer, draw, G, P, cam,
     }
   }
   function openJournal(on) {
-    journal = on; $('journal').hidden = !on; if (!on) { $('c').focus(); return; }
+    journal = on; $('journal').hidden = !on; if (!on) { $('c').focus(); return; } Fly().drawMap();
     $('jcount').textContent = owned.size === STICKERS.length ? 'Every sticker. The whole hill knows your name.' : `${owned.size} of ${STICKERS.length} stickers. Each empty place says how to fill it.`;
     const fig = (src, name, how, has, cls) => { const f = document.createElement('figure'), img = new Image(), cap = document.createElement('figcaption'); img.src = src; img.alt = ''; cap.textContent = has ? name : how; f.className = (has ? '' : 'locked ') + (cls || ''); f.append(img, cap); return f; };
     const sticker = ([id, name, how]) => fig(art[id][owned.has(id) ? 0 : 1], name, how, owned.has(id));

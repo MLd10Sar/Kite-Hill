@@ -115,7 +115,7 @@ export function reset(n = G.ch, final = false) {
   $('back').hidden = $('meter').hidden = $('end').hidden = true; $('end').style.opacity = 0; useHeld = useTap = false; keys.clear();
   mood(final ? 'day' : n === 4 && C.FEST[G.mode?.fest] ? C.FEST[G.mode.fest].mood : ['day', 'dusk', 'night', 'dusk', 'day', 'dusk'][n - 1]); P.hop = P.vh = P.boost = 0; C.reset(n, final);
   if (n === 5) Run.start();
-  if (n === 6) Fly.start();
+  if (n === 6) Fly.start(); else Fly?.rest();
   if (n === 4 || n === 6) kites.forEach(k => { k.mesh.visible = strings[k.i].visible = false; });
   if (final) { Object.assign(G, { state: 'home', gave: true, found: true }); G.linger = 4; P.pos.set(9.6, 12, -58.3); P.yaw = -Math.PI / 2; cam.yaw = Math.PI / 2; boy.root.visible = false; hint('The next afternoon. He is waiting for you.', 7); }
   else if (n === 1) { hint('Five kites over the hill. Walk up and take a closer look.', 7); goal('Find the kite with no shadow'); }
@@ -123,9 +123,9 @@ export function reset(n = G.ch, final = false) {
 }
 const goal = text => { const s = document.createElement('span'); s.textContent = text; $('goal').replaceChildren(s); $('goal').hidden = !text; }; // chapter one's single line of direction
 // Save version 2 adds fest, trophies and daily. A version 1 save has none of them and gets their defaults; nothing it had is dropped.
-const progress = { v: 2, ch: 1, marbles: [], cat: false, best: 0, stickers: [], flutters: 0, art: '', useArt: false, fest: 0, trophies: [], daily: '', glow: 0 };
+const progress = { v: 2, ch: 1, marbles: [], cat: false, best: 0, stickers: [], flutters: 0, art: '', useArt: false, fest: 0, trophies: [], daily: '', glow: 0, names: [] };
 try { const old = JSON.parse(localStorage.getItem('kite-hill') || '{}'); if (old && typeof old === 'object' && !Array.isArray(old)) Object.assign(progress, old); } catch { /* private mode or a damaged save: play without it */ }
-const save = () => { try { localStorage.setItem('kite-hill', JSON.stringify({ ch: progress.ch, paper: C.design.paper, mark: C.design.mark, marbles: progress.marbles, cat: progress.cat, best: progress.best, runBest: progress.runBest, runCaught: progress.runCaught, stickers: progress.stickers, flutters: progress.flutters, art: progress.art, useArt: progress.useArt, v: 2, fest: progress.fest, trophies: progress.trophies, daily: progress.daily, glow: progress.glow })); } catch { /* as above */ } };
+const save = () => { try { localStorage.setItem('kite-hill', JSON.stringify({ ch: progress.ch, paper: C.design.paper, mark: C.design.mark, marbles: progress.marbles, cat: progress.cat, best: progress.best, runBest: progress.runBest, runCaught: progress.runCaught, stickers: progress.stickers, flutters: progress.flutters, art: progress.art, useArt: progress.useArt, v: 2, fest: progress.fest, trophies: progress.trophies, daily: progress.daily, glow: progress.glow, names: progress.names })); } catch { /* as above */ } };
 const fade = fn => { if (TEST) return fn(); $('fade').style.opacity = 1; setTimeout(() => { fn(); $('fade').style.opacity = 0; }, 800); };
 
 /* ---------- input ---------- */
@@ -195,7 +195,7 @@ function showTitle() {
   const modes = has('kite2') || has('kite3') || progress.best > 0 || progress.runBest > 0 || progress.fest > 0, names = [...document.querySelectorAll('#chapters button')].map(b => b.textContent);
   document.querySelectorAll('#chapters button').forEach((b, i) => { b.hidden = i >= reached; });
   $('chapters').hidden = reached === 1 && !modes; $('modes').hidden = $('daily').hidden = !modes;
-  const nu = document.querySelector('[data-ch="6"]'); nu.textContent = 'Lantern flight'; if (!progress.glow) { const em = document.createElement('em'); em.textContent = 'new'; nu.append(em); }
+  const nu = document.querySelector('[data-ch="6"]'); nu.textContent = 'Lantern flight'; if (progress.names.length < 30) { const em = document.createElement('em'); em.textContent = progress.names.length ? `${progress.names.length} of 30 met` : 'new'; nu.append(em); }
   $('go').textContent = progress.ch > 1 ? `Continue: ${names[progress.ch - 1]}` : 'Start walking'; showDaily();
 }
 /** Back to the title from anywhere in the game. */
@@ -443,6 +443,7 @@ if (!(Number.isInteger(progress.fest) && progress.fest >= 0 && progress.fest <= 
 progress.trophies = Array.isArray(progress.trophies) ? [...new Set(progress.trophies.filter(i => Number.isInteger(i) && i >= 0 && i < 5))].sort() : [];
 if (typeof progress.daily !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(progress.daily)) progress.daily = ''; progress.v = 2;
 if (!(Number.isInteger(progress.glow) && progress.glow >= 0 && progress.glow <= 30)) progress.glow = 0;
+progress.names = Array.isArray(progress.names) ? [...new Set(progress.names.filter(i => Number.isInteger(i) && i >= 0 && i < 30))] : [];
 const T = makePlay({ scene, G, P, hint, once, sound, $, progress, save: () => save(), moving: () => MOVING.includes(G.state) });
 const grip2 = v3(), C = makeChapters({
   fx: T, progress, snapCamera: () => { cam.blend = 1; }, hand: () => hero.arms[0].el.localToWorld(grip2.set(0, -0.25, 0.03)),

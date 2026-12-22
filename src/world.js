@@ -93,7 +93,7 @@ export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = fal
        float pn = n3(vW*vec3(1.1,.7,1.1)) * .6 + smoothstep(.35,.65,n3(vW*vec3(3.1,6.5,3.1)+7.))*.4;
        diffuseColor.rgb *= 1. + (pn-.5)*${(paint * 2).toFixed(3)};
        ${valley ? `float lm = texture2D(uMap, vec2((vW.x-(${VALLEY.x0}.))/${VALLEY.x1 - VALLEY.x0}., (vW.z-(${VALLEY.z0}.))/${VALLEY.z1 - VALLEY.z0}.)).r;
-       float kd = distance(vW, uKite.xyz); totalEmissiveRadiance += vec3(1.,.5,.17)*(uKite.w*exp(-kd*kd/110.)*.6 + lm*(.05+uNight*.3)*(.55+.9*n3(vW*.13)));` : ''}
+       float kd = distance(vW, uKite.xyz); totalEmissiveRadiance += vec3(1.,.5,.17)*(uKite.w*exp(-kd*kd/110.)*.4 + lm*(.05+uNight*.3)*(.55+.9*n3(vW*.13)));` : ''}
        ${windows ? `if (vL.y < .499) { // windows are laid out along each wall in the building's own measure, so they never crawl or get cut
          bool sd = abs(vL.x) > abs(vL.z); float len = sd ? vS.z : vS.x, along = (sd ? vL.z : vL.x) + .5; vec2 cells = vec2(max(1.,floor(len/2.5)), max(1.,floor(vS.y/2.7))), q = vec2(along, vL.y+.5)*cells, f = fract(q);
          float w = step(.3,f.x)*step(f.x,.7)*step(.34,f.y)*step(f.y,.78)*step(2.4,vS.y)*(1.-smoothstep(130.+uNight*120.,280.+uNight*170.,distance(vW,cameraPosition)));

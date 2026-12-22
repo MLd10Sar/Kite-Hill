@@ -7,7 +7,8 @@ A short 3D browser game set on a hillside inspired by old Kabul. One kite in the
 - **Daily challenge**: the same challenge for everybody on the same date
 - **Your rooftop**: caught festival kites, a lantern per rival beaten, a marble jar and flower pots that grow with your stickers
 - **Lantern flight**: fly over the old city at dusk with one candle, light 30 dark roof lanterns and watch the streets wake up
-- Marbles, a cat, football, pigeons, toys, butterflies, 24 journal stickers
+- **Every light has a name**: each roof belongs to a neighbour with a line of their own. Whoever you meet appears on a night map in the journal and keeps a light on in the valley, and the last window explains the kite with no shadow
+- Marbles, a cat, football, pigeons, toys, butterflies, 25 journal stickers
 - Kite painter, 13 papers and 10 marks (some are festival prizes), a kite collection in the journal, photo mode with filters
 - Cel-shaded, painted look and plucked-lute music, all generated in code
 - One file (`index.html`, about 800 KB). No server, no internet needed
@@ -49,7 +50,7 @@ Needs Python 3 and Playwright.
 pip install playwright
 python -m playwright install chromium
 python3 playtest.py     # the original 120 checks
-python3 playtest2.py    # 60 checks for version 2: save migration, festival, chase, daily, rooftop, journal, menus, lantern flight
+python3 playtest2.py    # 74 checks for version 2: save migration, festival, chase, daily, rooftop, journal, menus, lantern flight
 ```
 
 The play test opens `index.html#test`, plays through every chapter and mode, and prints one line per check. The `#test` address turns on a test hook (`window.kite`); normal players never see it.
@@ -66,7 +67,8 @@ src/
   chapters.js  chapters 2 and 3, kite making, night flight, kite battle
   play.js      marbles, cat, football, pigeons, toys, jump, particles
   extras.js    stickers and journal, butterflies, photo mode, kite painter
-  glide.js     lantern flight over the city
+  glide.js     lantern flight over the city, the valley map
+  names.js     the 30 neighbours and the tune the roofs play
   running.js   kite running mode, the festival kite chase and the daily run
   rooftop.js   your rooftop and the neighbour's laundry
   sound.js     all sound, synthesised with Web Audio
@@ -81,7 +83,7 @@ index.html     the built game
 
 ## Saves
 
-Progress is stored in the browser under `kite-hill`. Version 2 adds `v`, `fest`, `trophies`, `daily` and `glow` (most roofs lit in one flight). A version 1 save loads with all of its progress and gets defaults for the new fields; every field is checked on load.
+Progress is stored in the browser under `kite-hill`. Version 2 adds `v`, `fest`, `trophies`, `daily` , `glow` (most roofs lit in one flight) and `names` (neighbours met). A version 1 save loads with all of its progress and gets defaults for the new fields; every field is checked on load.
 
 ## Share it
 
