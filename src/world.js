@@ -4,6 +4,17 @@ import * as THREE from 'three';
 export const SUN = new THREE.Vector3(-0.62, 0.40, -0.68).normalize();
 export const time = { value: 0 };
 const night = { value: 0 }, lit = { value: 0 }; // how dark it is, and how many windows are lit (0..1)
+/** The valley: where it is lit (a small map painted from above) and where the player's lantern hangs (xyz, strength). */
+export const VALLEY = { x0: -400, x1: -60, z0: -410, z1: 120, n: 96 };
+const glowData = new Uint8Array(VALLEY.n ** 2), glowMap = new THREE.DataTexture(glowData, VALLEY.n, VALLEY.n, THREE.RedFormat); glowMap.minFilter = glowMap.magFilter = THREE.LinearFilter; glowMap.needsUpdate = true;
+export const lantern = { value: new THREE.Vector4(0, -999, 0, 0) };
+/** Light the valley around each [x, z, radius]. */
+export function lightValley(spots) {
+  const { x0, x1, z0, z1, n } = VALLEY;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = x0 + ((i + 0.5) / n) * (x1 - x0), z = z0 + ((j + 0.5) / n) * (z1 - z0); let v = 0; for (const [a, b, r] of spots) if (r > 0) v = Math.max(v, 1 - Math.hypot(x - a, z - b) / r); glowData[j * n + i] = 255 * Math.min(1, v * 1.8); }
+  glowMap.needsUpdate = true;
+}
+export const riverX = z => -168 + 30 * Math.sin(z / 62) + 11 * Math.sin(z / 23);
 
 let seed = 7;
 export const rnd = (a = 1, b) => {
@@ -11,7 +22,7 @@ export const rnd = (a = 1, b) => {
   const r = (seed - 1) / 2147483646;
   return b === undefined ? r * a : a + r * (b - a);
 };
-const pick = a => a[Math.floor(rnd(a.length))];
+const pick = a => a[Math.floor(rnd(a.length))], pick2 = (a, r) => a[Math.min(a.length - 1, Math.floor(r * a.length))];
 const clamp = THREE.MathUtils.clamp, smooth = THREE.MathUtils.smoothstep;
 
 /* ---------- walkable areas: the player can only stand inside these ---------- */
@@ -59,19 +70,20 @@ const WIND = `
   float wk = WEIGHT;
   transformed += vec3(sin(wp)+.4*sin(wp*2.7), .35*sin(wp*1.6+1.), cos(wp*.8)) * wk;`;
 
-export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = false } = {}) {
+export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = false, valley = windows } = {}) {
   const m = new THREE.MeshToonMaterial({ gradientMap, ...opts });
   m.onBeforeCompile = s => {
-    s.uniforms.uTime = time; s.uniforms.uNight = night; s.uniforms.uLit = lit;
-    s.vertexShader = 'uniform float uTime; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>',
+    s.uniforms.uTime = time; s.uniforms.uNight = night; s.uniforms.uLit = lit; if (valley) { s.uniforms.uMap = { value: glowMap }; s.uniforms.uKite = lantern; }
+    s.vertexShader = `uniform float uTime; varying vec3 vW; ${windows ? 'varying vec3 vL, vS, vO;' : ''}\n` + s.vertexShader.replace('#include <begin_vertex>',
       `#include <begin_vertex>
        vec4 wp4 = vec4(transformed,1.);
        #ifdef USE_INSTANCING
        wp4 = instanceMatrix*wp4;
+       ${windows ? 'vL = position; vS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vO = instanceMatrix[3].xyz;' : ''}
        #endif
        vec3 wpos = (modelMatrix*wp4).xyz; vW = wpos;
        ${wind ? WIND.replace('WEIGHT', wind) : ''}`);
-    s.fragmentShader = `varying vec3 vW; uniform float uNight, uLit;
+    s.fragmentShader = `varying vec3 vW; uniform float uNight, uLit; ${valley ? 'uniform sampler2D uMap; uniform vec4 uKite;' : ''} ${windows ? 'varying vec3 vL, vS, vO;' : ''}
       float h3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
       float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
         return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
@@ -80,15 +92,20 @@ export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = fal
       `#include <color_fragment>
        float pn = n3(vW*vec3(1.1,.7,1.1)) * .6 + smoothstep(.35,.65,n3(vW*vec3(3.1,6.5,3.1)+7.))*.4;
        diffuseColor.rgb *= 1. + (pn-.5)*${(paint * 2).toFixed(3)};
-       ${windows ? `vec3 fn=normalize(cross(dFdx(vW),dFdy(vW)));
-       if(abs(fn.y)<.5){ vec2 q=vec2(dot(vW.xz,vec2(fn.z,-fn.x))/2.6,(vW.y+30.)/2.9), f=fract(q);
-         float w=step(.28,f.x)*step(f.x,.68)*step(.36,f.y)*step(f.y,.78)*(1.-smoothstep(110.+uNight*120.,260.+uNight*160.,distance(vW,cameraPosition)));
-         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.10,.15,.27),w*.8);
-         totalEmissiveRadiance += w*uNight*step(h3(vec3(floor(q),floor(fn.x*3.))),uLit)*vec3(1.,.55,.2); }` : ''}`);
+       ${valley ? `float lm = texture2D(uMap, vec2((vW.x-(${VALLEY.x0}.))/${VALLEY.x1 - VALLEY.x0}., (vW.z-(${VALLEY.z0}.))/${VALLEY.z1 - VALLEY.z0}.)).r;
+       float kd = distance(vW, uKite.xyz); totalEmissiveRadiance += vec3(1.,.5,.17)*(uKite.w*exp(-kd*kd/110.)*.6 + lm*(.05+uNight*.3)*(.55+.9*n3(vW*.13)));` : ''}
+       ${windows ? `if (vL.y < .499) { // windows are laid out along each wall in the building's own measure, so they never crawl or get cut
+         bool sd = abs(vL.x) > abs(vL.z); float len = sd ? vS.z : vS.x, along = (sd ? vL.z : vL.x) + .5; vec2 cells = vec2(max(1.,floor(len/2.5)), max(1.,floor(vS.y/2.7))), q = vec2(along, vL.y+.5)*cells, f = fract(q);
+         float w = step(.3,f.x)*step(f.x,.7)*step(.34,f.y)*step(f.y,.78)*step(2.4,vS.y)*(1.-smoothstep(130.+uNight*120.,280.+uNight*170.,distance(vW,cameraPosition)));
+         float on = step(h3(vec3(floor(q), sd ? 1. : 5.) + floor(vO*.7)*.37 + (sd ? sign(vL.x) : sign(vL.z))), max(uLit,lm*.95));
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.10,.15,.27), w*.8); totalEmissiveRadiance += w*on*max(uNight,lm*.8)*vec3(1.25,.68,.24);
+         diffuseColor.rgb *= mix(.68,1.,smoothstep(0.,3.4,(vL.y+.5)*vS.y)); }
+       else { vec2 e=(.5-abs(vL.xz))*vS.xz; float m=min(e.x,e.y); // a parapet round every roof, with its own small shade
+         diffuseColor.rgb *= mix(1., m<.42 ? 1.16 : mix(.72,.97,smoothstep(.42,2.,m)), 1.-smoothstep(150.,270.,distance(vW,cameraPosition))); }` : ''}`);
     if (flatNormals) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>',
       'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
-  m.customProgramCacheKey = () => [wind, flatNormals, paint, windows].join();
+  m.customProgramCacheKey = () => [wind, flatNormals, paint, windows, valley].join();
   return m;
 }
 
@@ -505,17 +522,30 @@ export function buildWorld(scene) {
   const tm = new THREE.Mesh(tg, mat); tm.receiveShadow = true; scene.add(tm);
 
   /* valley city */
-  const city = new THREE.InstancedMesh(BOX, toon({}, { paint: 0.02, windows: true }), 2600), im = new THREE.Matrix4();
+  let vs = 91; const vr = (lo, hi) => { vs = (vs * 16807) % 2147483647; return lo + (vs / 2147483647) * (hi - lo); }; // its own dice, so the hill itself never changes
+  const city = new THREE.InstancedMesh(BOX, toon({}, { paint: 0.03, windows: true }), 3300), im = new THREE.Matrix4(), roofs = out.roofs = [];
+  const SHRINE = [-118, -84]; let boxes = 0; const cube = (x, y, z, sx, sy, sz, ry, color) => { im.compose(P.set(x, y, z), Q.setFromEuler(E.set(0, ry, 0)), S.set(sx, sy, sz)); city.setMatrixAt(boxes, im); city.setColorAt(boxes++, C.set(color)); };
   for (let k = 0; k < 2600; k++) {
-    const x = -62 - Math.pow(rnd(), 0.7) * 330, z = rnd(-400, 110), h = rnd(2, 6) + (rnd() < 0.04 ? rnd(6, 14) : 0);
-    im.compose(P.set(x, -30 + h / 2, z), Q.setFromEuler(E.set(0, pick([0, 0.2, -0.15]), 0)), S.set(rnd(5, 12), h, rnd(5, 12)));
-    city.setMatrixAt(k, im); city.setColorAt(k, C.set(rnd() < 0.8 ? pick(MUD) : pick(PAINT)));
+    const x = -62 - Math.pow(rnd(), 0.7) * 330, z = rnd(-400, 110), h = rnd(2, 6) + (rnd() < 0.04 ? rnd(6, 14) : 0), ry = pick([0, 0.2, -0.15]), sx = rnd(5, 12), sz = rnd(5, 12), color = rnd() < 0.8 ? pick(MUD) : pick(PAINT);
+    if (Math.abs(x - riverX(z)) < 15 || Math.hypot(x - SHRINE[0], z - SHRINE[1]) < 25) continue; // room for the river and the shrine
+    cube(x, -30 + h / 2, z, sx, h, sz, ry, color); // every box also keeps its place in the list below
+    roofs.push({ x, z, top: -30 + h, r: Math.max(sx, sz) / 2 });
   }
-  scene.add(city);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), toon({ color: '#bfa678' }, { paint: 0.02 }));
+  for (const r of roofs) if (boxes < 3300 && vr(0, 1) < 0.34) cube(r.x + vr(-0.4, 0.4) * r.r, r.top + 0.95, r.z + vr(-0.4, 0.4) * r.r, 2.1, 1.9, 1.8, 0, pick2(MUD, vr(0, 1))); // stair heads
+  city.count = boxes; city.frustumCulled = false; scene.add(city);
+  const plain = toon({}, { paint: 0.05 }), many = (geo, n, fn) => { const m = new THREE.InstancedMesh(geo, plain, n); let k = 0; for (let t = 0; t < n * 4 && k < n; t++) { const it = fn(); if (!it) continue; im.compose(P.set(it[0], it[1], it[2]), Q.setFromEuler(E.set(0, it[0], 0)), S.set(it[3], it[4], it[5])); m.setMatrixAt(k, im); m.setColorAt(k++, C.set(it[6])); } m.count = k; m.frustumCulled = false; scene.add(m); };
+  const inValley = () => [vr(-330, -64), vr(-340, 90)], clear = (x, z, pad) => !roofs.some(r => Math.abs(r.x - x) < r.r + pad && Math.abs(r.z - z) < r.r + pad);
+  many(new THREE.SphereGeometry(1, 9, 7), 420, () => { const [x, z] = inValley(), bank = vr(0, 1) < 0.45, X = bank ? riverX(z) + (vr(0, 1) < 0.5 ? -1 : 1) * vr(11, 14.5) : x; if (!clear(X, z, 0.6) || (X > -112 && z < -40 && z > -84)) return null; const tall = vr(0, 1) < 0.6, h = tall ? vr(3.4, 5.4) : vr(1.7, 2.6); return [X, -30 + h * 0.95, z, tall ? h * 0.27 : h * 0.8, h, tall ? h * 0.27 : h * 0.8, pick2(['#8fae55', '#6f9a50', '#b3b957', '#dcae4e'], vr(0, 1))]; }); // poplars and orchard trees
+  many(CYL, 240, () => { const r = roofs[Math.floor(vr(0, roofs.length))]; return [r.x + vr(-0.5, 0.5) * r.r, r.top + 0.6, r.z + vr(-0.5, 0.5) * r.r, 0.6, 1.2, 0.6, pick2(['#5fa6bd', '#e9e2d2', '#c86b4a'], vr(0, 1))]; }); // water tanks
+  many(new THREE.SphereGeometry(1, 14, 7, 0, 6.29, 0, 1.6), 15, () => { const r = roofs[Math.floor(vr(0, roofs.length))]; return r.r < 4.6 ? null : [r.x, r.top - 0.1, r.z, 2.9, 3.1, 2.9, pick2(['#36b3bd', '#f3e6cb', '#4d9fc4'], vr(0, 1))]; }); // small domes
+  const sh = new Builder().at(SHRINE[0], -30, SHRINE[1], 0.2);
+  sh.box(0, 0.5, 0, 34, 1, 34, '#e6d3ad').box(0, 5, 0, 17, 9, 17, '#f3e6cb', { low: 0.8 }).box(0, 9.7, 0, 17.6, 0.7, 17.6, '#3f9fae').geo(CYL, '#3f9fae', 0, 11.6, 0, 6.2, 3.4, 6.2).geo(new THREE.SphereGeometry(1, 28, 14, 0, 6.29, 0, 1.75), '#36b3bd', 0, 14.6, 0, 7, 7.8, 7).geo(CONE, '#e6bb58', 0, 23.6, 0, 0.3, 3, 0.3);
+  for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; sh.at(SHRINE[0], -30, SHRINE[1], 0.2 + a).box(0, 5, 8.6, 6, 8, 0.4, '#3f9fae').box(0, 4.4, 8.85, 4, 6.4, 0.2, '#5b5f86').geo(CYL, '#5b5f86', 0, 7.6, 8.85, 2, 0.2, 2, Math.PI / 2); for (const q of [-1]) sh.geo(CYL, '#f3e6cb', q * 14.5, 9, 14.5, 1.1, 18, 1.1).geo(CYL, '#36b3bd', q * 14.5, 17, 14.5, 1.6, 0.7, 1.6).geo(new THREE.SphereGeometry(1, 12, 8), '#36b3bd', q * 14.5, 19.6, 14.5, 1.2, 2, 1.2); }
+  scene.add(sh.mesh(toon({ vertexColors: true })), sh.lines()); roofs.push({ x: SHRINE[0], z: SHRINE[1], top: -7, r: 8, shrine: true });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), toon({ color: '#bfa678' }, { paint: 0.05, valley: true }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -30.2; scene.add(floor);
 
-  out.sky = sky(scene); out.ridges = mountains(scene);
+  out.sky = sky(scene); out.ridges = mountains(scene); river(scene, out.sky.uniforms);
 
   /* carpets on the parapet, rugs, laundry */
   const cTex = carpetTex();
@@ -582,13 +612,17 @@ export function buildWorld(scene) {
   const panes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffc469 }), PANES.length);
   PANES.forEach((m, k) => panes.setMatrixAt(k, m)); panes.computeBoundingSphere(); panes.count = 0; scene.add(panes);
   out.light = f => { lit.value = f; panes.count = Math.round(PANES.length * f); };
-  out.mood = name => {
-    const m = MOODS[name], u = out.sky.uniforms;
+  const moodOf = m => {
+    const u = out.sky.uniforms;
     for (const k of ['low', 'mid', 'top', 'glow', 'disc']) u[k].value.set(...m[k]);
     u.stars.value = night.value = m.night;
     out.sky.clouds.forEach(c => c.color.set(m.cloud)); out.ridges.forEach(r => r.color.set(m.ridge)); scene.fog.color.set(m.fog); out.light(m.lit);
     return m;
   };
+  out.mood = name => moodOf(MOODS[name]);
+  const ca = new THREE.Color(), cb = new THREE.Color(), blend = (a, b, k) => typeof a === 'number' ? a + (b - a) * k : typeof a === 'string' ? '#' + ca.set(a).lerp(cb.set(b), k).getHexString() : a.map((v, i) => blend(v, b[i], k));
+  /** Any moment between two moods, for an evening that really gets dark. */
+  out.mix = (a, b, k) => moodOf(Object.fromEntries(Object.keys(MOODS[a]).map(q => [q, blend(MOODS[a][q], MOODS[b][q], k)])));
 
   out.birds = birds(scene);
   return out;
@@ -681,7 +715,7 @@ function sky(scene) {
 function mountains(scene) {
   const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5; return s - Math.floor(s); };
   const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
-  const ridge = (r, height, lit, shade, snow, snowLine, sd) => {
+  const HAZE = new THREE.Color('#e3c4b6'), ridge = (r, height, lit, shade, snow, snowLine, sd) => { // the foot of each ridge fades into valley haze
     const n = 220, rows = 9, p = [], c = [], A = new THREE.Vector3(), B = new THREE.Vector3(), nn = new THREE.Vector3(), col = new THREE.Color();
     const pt = (i, k) => {
       const a = ((i % n) / n) * 6.2832, t = k / rows, q = noise(a * 7 + sd, sd) * 0.6 + (1 - Math.abs(noise(a * 17 + sd, 3) * 2 - 1)) * 0.34 + noise(a * 60, t * 5) * 0.12;
@@ -691,12 +725,29 @@ function mountains(scene) {
     const tri = (x, y, z) => {
       nn.crossVectors(A.subVectors(y, x), B.subVectors(z, x)).normalize(); if (nn.y < 0) nn.negate();
       const s = nn.dot(SUN) > 0.36, top = (x.y + y.y + z.y) / 3 + 32 > height * snowLine;
-      col.set(top ? (s ? snow[0] : snow[1]) : s ? lit : shade);
+      col.set(top ? (s ? snow[0] : snow[1]) : s ? lit : shade).lerp(HAZE, (1 - smooth((x.y + y.y + z.y) / 3 + 32, 0, height * 0.5)) * 0.62);
       for (const v of [x, y, z]) { p.push(v.x, v.y, v.z); c.push(col.r, col.g, col.b); }
     };
     for (let i = 0; i < n; i++) for (let k = 0; k < rows; k++) { const q = [pt(i, k), pt(i + 1, k), pt(i, k + 1), pt(i + 1, k + 1)]; tri(q[0], q[2], q[1]); tri(q[1], q[2], q[3]); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })); m.renderOrder = -8; scene.add(m); return m.material;
   };
-  return [ridge(640, 190, '#c5b9cf', '#9aa3c8', ['#fff2e2', '#c9cfe8'], 0.42, 4.2), ridge(470, 92, '#d9b49a', '#a892a8', ['#d9b49a', '#a892a8'], 2, 9.7)];
+  return [ridge(640, 190, '#c5b9cf', '#9aa3c8', ['#fff2e2', '#c9cfe8'], 0.42, 4.2), ridge(470, 92, '#bfa1a0', '#a892a8', ['#bfa1a0', '#a892a8'], 2, 9.7)];
+}
+
+/** The river takes its colour from the sky and carries slow glints. */
+function river(scene, u) {
+  const n = 120, p = [], idx = []; for (let k = 0; k <= n; k++) { const z = -420 + (k / n) * 560, x = riverX(z), w = 9 + 1.5 * Math.sin(z / 17); p.push(x - w, -29.95, z, x + w, -29.95, z); if (k < n) idx.push(k * 2, k * 2 + 2, k * 2 + 1, k * 2 + 1, k * 2 + 2, k * 2 + 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('e', new THREE.Float32BufferAttribute(Array.from({ length: (n + 1) * 2 }, (_, k) => k % 2 ? 1 : -1), 1)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { t: time, low: u.low, mid: u.mid, top: u.top, uKite: lantern, uMap: { value: glowMap } },
+    vertexShader: 'attribute float e; varying float ve; varying vec3 w; void main(){ ve=e; w=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying float ve; varying vec3 w; uniform float t; uniform vec3 low,mid,top; uniform vec4 uKite; uniform sampler2D uMap;
+      float h(vec2 p){ return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5); }
+      float n(vec2 x){ vec2 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+      void main(){ float s=n(vec2(w.x*.9,w.z*.16-t*.35)), d=distance(w,uKite.xyz);
+        float lm=texture2D(uMap, vec2((w.x-(${VALLEY.x0}.))/${VALLEY.x1 - VALLEY.x0}., (w.z-(${VALLEY.z0}.))/${VALLEY.z1 - VALLEY.z0}.)).r;
+        vec3 c=mix(top,mid,.45+.3*s); c=mix(c,low,smoothstep(.72,.84,s)*.7); c+=vec3(1.,.55,.2)*(uKite.w*exp(-d*d/160.)*.8+lm*smoothstep(.5,.8,s)*.45);
+        c=mix(c,c*.72,smoothstep(.82,1.,abs(ve))); c=mix(c,low*.9,smoothstep(90.,460.,distance(w,cameraPosition))*.6); gl_FragColor=vec4(min(c,1.),1.); }` })); scene.add(m);
+  const b = new Builder(); for (const z of [-250, -120, -20]) { const x = riverX(z); b.at(x, -30, z).box(0, 2.6, 0, 27, 0.8, 5, '#d8c19a').box(0, 3.4, 2.4, 27, 0.9, 0.4, '#e6d3ad').box(0, 3.4, -2.4, 27, 0.9, 0.4, '#e6d3ad'); for (const q of [-8, 0, 8]) b.box(q, 1, 0, 2, 2.6, 5.4, '#c9b08a'); }
+  scene.add(b.mesh(toon({ vertexColors: true })), b.lines());
 }

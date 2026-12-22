@@ -2,14 +2,15 @@
 
 A short 3D browser game set on a hillside inspired by old Kabul. One kite in the sky has no shadow. Follow it.
 
-- 3 story chapters, plus two arcade modes: **Kite battle** and **Kite running**
+- 3 story chapters, plus arcade modes: **Kite battle** and **Kite running**
 - **Kite festival**: five named rivals, each with a fighting style and wind, then chase the kite you cut to keep it
 - **Daily challenge**: the same challenge for everybody on the same date
 - **Your rooftop**: caught festival kites, a lantern per rival beaten, a marble jar and flower pots that grow with your stickers
-- Marbles, a cat, football, pigeons, toys, butterflies, 18 journal stickers
+- **Lantern flight**: fly over the old city at dusk with one candle, light 30 dark roof lanterns and watch the streets wake up
+- Marbles, a cat, football, pigeons, toys, butterflies, 24 journal stickers
 - Kite painter, 13 papers and 10 marks (some are festival prizes), a kite collection in the journal, photo mode with filters
 - Cel-shaded, painted look and plucked-lute music, all generated in code
-- One file (`index.html`, about 690 KB). No server, no internet needed
+- One file (`index.html`, about 720 KB). No server, no internet needed
 
 Created by **BhmN**.
 
@@ -38,7 +39,7 @@ npm install
 node build.mjs
 ```
 
-`build.mjs` bundles `src/main.js` with esbuild and inserts it into `src/page.html`, writing `index.html`.
+`build.mjs` bundles `src/main.js` with esbuild and inserts it, with the two font files, into `src/page.html`, writing `index.html`.
 
 ## Test
 
@@ -48,7 +49,7 @@ Needs Python 3 and Playwright.
 pip install playwright
 python -m playwright install chromium
 python3 playtest.py     # the original 120 checks
-python3 playtest2.py    # 43 checks for version 2: save migration, festival, chase, daily, rooftop, journal
+python3 playtest2.py    # 60 checks for version 2: save migration, festival, chase, daily, rooftop, journal, menus, lantern flight
 ```
 
 The play test opens `index.html#test`, plays through every chapter and mode, and prints one line per check. The `#test` address turns on a test hook (`window.kite`); normal players never see it.
@@ -65,10 +66,12 @@ src/
   chapters.js  chapters 2 and 3, kite making, night flight, kite battle
   play.js      marbles, cat, football, pigeons, toys, jump, particles
   extras.js    stickers and journal, butterflies, photo mode, kite painter
+  glide.js     lantern flight over the city
   running.js   kite running mode, the festival kite chase and the daily run
   rooftop.js   your rooftop and the neighbour's laundry
   sound.js     all sound, synthesised with Web Audio
   page.html    page, HUD and styles
+  lora*.woff   the typeface, cut down to the letters the game uses
 build.mjs      build script
 playtest.py    automated play test (version 1 features)
 playtest2.py   automated play test (version 2 features)
@@ -78,7 +81,7 @@ index.html     the built game
 
 ## Saves
 
-Progress is stored in the browser under `kite-hill`. Version 2 adds `v`, `fest`, `trophies` and `daily`. A version 1 save loads with all of its progress and gets defaults for the new fields; every field is checked on load.
+Progress is stored in the browser under `kite-hill`. Version 2 adds `v`, `fest`, `trophies`, `daily` and `glow` (most roofs lit in one flight). A version 1 save loads with all of its progress and gets defaults for the new fields; every field is checked on load.
 
 ## Share it
 
@@ -114,4 +117,4 @@ The package name `com.bhmn.kitehill` is permanent once uploaded to Play Console.
 
 ## Credits
 
-Game, design and code: BhmN. Built with [three.js](https://threejs.org) and [esbuild](https://esbuild.github.io).
+Game, design and code: BhmN. Built with [three.js](https://threejs.org) and [esbuild](https://esbuild.github.io). Typeface: [Lora](https://github.com/cyrealtype/Lora-Cyrillic), SIL Open Font License 1.1.

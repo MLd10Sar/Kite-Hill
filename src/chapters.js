@@ -10,11 +10,11 @@ const ORBS = 12;
 // The kite festival: one named rival at a time. level: how fast you must sweep to cut. need: cuts to win. push: how hard they fly (the faster kite wins a crossing). sharp: how fast their glass string cuts yours.
 // Measured with a careless sweeping pilot over 10 matches each: Omid 10, Nilab 10, Zarif 9, Pari 6, Karim 3 wins; a player who does not move loses every match.
 export const FEST = [
-  { name: 'Omid', style: 'Fast and fearless', line: 'Omid flies straight at you. Keep moving, and cross his string at speed.', color: '#e84a1c', mark: '#ffd23f', m: 1, need: 4, hp: 1, level: 0.3, wind: 'breeze', mood: 'day' },
-  { name: 'Nilab', style: 'Patient and precise', line: 'Nilab waits high and still, then dives. Her glass string is sharp, so never hang still.', color: '#3b3f9e', mark: '#f6e7c1', m: 0, need: 4, hp: 1, level: 0.6, sharp: 1.6, push: 1.25, wind: 'calm', mood: 'day' },
-  { name: 'Zarif', style: 'Quick and slippery', line: 'Zarif never flies the same way twice, and darts off when you come close.', color: '#1f8a6a', mark: '#f3c84c', m: 2, need: 5, hp: 1.3, level: 0.8, push: 1.7, wind: 'gusts', mood: 'dusk' },
-  { name: 'Pari', style: 'Calm and careful', line: 'Pari guards the air just below you. Her string is thick: hit it hard and often.', color: '#f59d1b', mark: '#7a1f3d', m: 3, need: 4, hp: 2.4, level: 0.85, sharp: 1.5, push: 1.75, wind: 'sunset', mood: 'dusk' },
-  { name: 'Ustad Karim', style: 'The old champion', line: 'The champion of the hill flies every style in turn. Six cuts wins the festival.', color: '#b3202f', mark: '#f2c12e', m: 6, need: 6, hp: 1.3, level: 1.1, sharp: 1.3, push: 1.3, wind: 'gusts', mood: 'dusk' },
+  { name: 'Omid', fa: 'امید', style: 'Fast and fearless', line: 'Omid flies straight at you. Keep moving, and cross his string at speed.', color: '#e84a1c', mark: '#ffd23f', m: 1, need: 4, hp: 1, level: 0.3, wind: 'breeze', mood: 'day' },
+  { name: 'Nilab', fa: 'نیلاب', style: 'Patient and precise', line: 'Nilab waits high and still, then dives. Her glass string is sharp, so never hang still.', color: '#3b3f9e', mark: '#f6e7c1', m: 0, need: 4, hp: 1, level: 0.6, sharp: 1.6, push: 1.25, wind: 'calm', mood: 'day' },
+  { name: 'Zarif', fa: 'ظریف', style: 'Quick and slippery', line: 'Zarif never flies the same way twice, and darts off when you come close.', color: '#1f8a6a', mark: '#f3c84c', m: 2, need: 5, hp: 1.3, level: 0.8, push: 1.7, wind: 'gusts', mood: 'dusk' },
+  { name: 'Pari', fa: 'پری', style: 'Calm and careful', line: 'Pari guards the air just below you. Her string is thick: hit it hard and often.', color: '#f59d1b', mark: '#7a1f3d', m: 3, need: 4, hp: 2.4, level: 0.85, sharp: 1.5, push: 1.75, wind: 'sunset', mood: 'dusk' },
+  { name: 'Ustad Karim', fa: 'استاد کریم', style: 'The old champion', line: 'The champion of the hill flies every style in turn. Six cuts wins the festival.', color: '#b3202f', mark: '#f2c12e', m: 6, need: 6, hp: 1.3, level: 1.1, sharp: 1.3, push: 1.3, wind: 'gusts', mood: 'dusk' },
 ];
 export const WINDS = { calm: ['Calm', 0.45], breeze: ['Gentle breeze', 1], gusts: ['Strong gusts', 1.7], sunset: ['Sunset breeze', 1.15] }; // name, gust strength
 const PRIZE = { Flame: 1, Indigo: 2, Jade: 3, Saffron: 4, Champion: 5, Lattice: 2, Rosette: 5 }; // festival rivals beaten to unlock // lights to catch; two are in the sky at a time
@@ -118,9 +118,14 @@ export function makeChapters(c) {
 
   /* ---------- making the kite ---------- */
   const need = name => { const r = REWARDS.find(r => r[1].startsWith(name + ' ')); return r && fx.got.size < r[0] ? r[0] : 0; }; // locked until enough marbles
-  const sync = () => { for (const b of $('make').querySelectorAll('#papers button, #marks button')) { const n = need(b.name), f = (PRIZE[b.name] || 0) > (c.progress.fest || 0); b.disabled = !!n || f; b.textContent = n ? `${b.name} (${n})` : f ? `${b.name} (festival)` : b.name; } $('paintOpen').setAttribute('aria-pressed', !!design.art); $('locked').hidden = fx.got.size >= 24; for (const key of ['paper', 'mark']) [...$(key + 's').children].forEach((b, i) => b.setAttribute('aria-pressed', i === design[key] && !(key === 'mark' && design.art))); };
+  const thumb = (b, m, look) => { const to = b.firstChild.getContext('2d'); to.clearRect(0, 0, 100, 100); to.drawImage(kiteTex(m, false, look).image, 0, 0, 100, 100); };
+  let shownPaper = -1;
+  const sync = () => {
+    if (shownPaper !== design.paper) { shownPaper = design.paper; const [, color, mark] = PAPERS[design.paper]; [...$('marks').children].forEach((b, i) => thumb(b, i, { color, mark })); } // patterns are shown on the paper you picked
+    $('paperName').textContent = PAPERS[design.paper][0]; $('markName').textContent = design.art ? 'your own painting' : MARKS[design.mark];
+    for (const b of $('make').querySelectorAll('#papers button, #marks button')) { const n = need(b.name), f = (PRIZE[b.name] || 0) > (c.progress.fest || 0), who = f && FEST[PRIZE[b.name] - 1].name.split(' ').pop(); b.disabled = !!n || f; b.lastChild.textContent = n || who || ''; b.title = n ? `${b.name}: find ${n} marbles` : f ? `${b.name}: beat ${who}` : b.name; b.setAttribute('aria-label', b.title); } $('paintOpen').setAttribute('aria-pressed', !!design.art); $('locked').hidden = fx.got.size >= 24 && c.progress.fest >= 5; for (const key of ['paper', 'mark']) [...$(key + 's').children].forEach((b, i) => b.setAttribute('aria-pressed', i === design[key] && !(key === 'mark' && design.art))); };
   for (const [key, list] of [['paper', PAPERS.map(p => p[0])], ['mark', MARKS]]) $(key + 's').replaceChildren(...list.map((name, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = name; if (key === 'paper') { b.style.background = PAPERS[i][1]; b.style.color = ['#3b1420', '#0d2f33', '#fff', '#3b1420', '#3b2230', '#26330a', '#4a2410', '#ffe08a', '#fff', '#fff', '#fff', '#3b1420', '#ffe08a'][i]; }
+    const b = document.createElement('button'), pic = document.createElement('canvas'); b.type = 'button'; pic.width = pic.height = 100; b.append(pic, document.createElement('small')); if (key === 'paper') thumb(b, -1, { color: PAPERS[i][1], mark: PAPERS[i][2] });
     b.name = name; b.onclick = () => { design[key] = i; if (key === 'mark') { design.art = null; c.progress.useArt = false; } sync(); paint(); sound.tone(i); }; return b;
   }));
   $('tie').onclick = () => { $('make').hidden = true; c.save(); if (G.ch === 2) finish(2); else if (G.ch === 3) { G.state = 'lamps'; showLamps(); } else startDuel(); };
@@ -174,14 +179,15 @@ export function makeChapters(c) {
     }
     if (foe.visible && t > (f.safe || 0) && Math.hypot(foe.position.y - f.y, foe.position.z - f.z) < 1.6) { f.cut = 1.5; f.vy = 1; sound.chime(false); hint('Cut! The lights you caught are safe.', 3); }
     if (f.n === ORBS) { G.state = 'bloom'; f.t = f.cut = 0; lanterns.visible = true; goal(null); hint('Every roof on the hill answers.', 6); sound.chime(); }
-    return 'Snap';
+    return 'Tug';
   }
 
   /* ---------- kite battle: cross a rival string while moving fast and it cuts; hang still and yours does ---------- */
   const RIVAL = ['#d6412f', '#7a5bd6', '#1f9a78', '#e08a1e'], duel = { lives: 3, cuts: 0, score: 0, mine: 1, combo: 0, comboT: 0, best: c.progress.best || 0, over: 0, rival: null, won: false, danger: false };
   let windK = 1; // 1 is the wind every mode had before the festival
   const rivals = RIVAL.map((color, i) => { const m = twin(); m.material.map = kiteTex([1, 3, 2, 0][i], false, { color, mark: '#241a36' }); const s = makeString(color, 0.9); s.visible = false; return { m, s, color, i, on: false, hp: 1, y: 19, z: MID, vy: 0, vz: 0, ty: 19, tz: MID, think: 0, fall: 0, back: 0, base: v3() }; });
-  const fest = () => duel.rival !== null, showDuel = () => fest() ? goal([[FEST[duel.rival].name], [`Cuts ${duel.cuts} of ${FEST[duel.rival].need}`, duel.cuts >= FEST[duel.rival].need], [`Strings ${'●'.repeat(Math.max(0, duel.lives))}${'○'.repeat(3 - Math.max(0, duel.lives))}`], [`Wind: ${WINDS[FEST[duel.rival].wind][0]}`]]) : goal([[`Strings ${'●'.repeat(Math.max(0, duel.lives))}${'○'.repeat(3 - Math.max(0, duel.lives))}`], [`Cut ${duel.cuts}`], [`Score ${duel.score}`], [`Best ${duel.best}`]]);
+  const strings = () => duel.lives === 1 ? 'Last string' : `${Math.max(0, duel.lives)} strings left`, steerHelp = () => c.progress.fest || c.progress.best ? [] : [[c.touch ? 'Stick steers, Tug speeds up' : 'W A S D steers, E tugs']]; // only until the first result
+  const fest = () => duel.rival !== null, showDuel = () => fest() ? goal([[`You and ${FEST[duel.rival].name}`], [`Cuts ${duel.cuts} of ${FEST[duel.rival].need}`], [strings()], [WINDS[FEST[duel.rival].wind][0]], ...steerHelp()]) : goal([[`Score ${duel.score}`], [`Cut ${duel.cuts}`], [strings()], [`Best ${duel.best}`], ...steerHelp()]);
   function startDuel() {
     G.state = 'duel'; P.pos.copy(ROOF); P.pos.z -= 0.8; c.snapCamera(); const mode = G.mode || {}, F = FEST[mode.fest]; duel.rival = F ? mode.fest : null; duel.won = false; windK = F ? WINDS[F.wind][1] : mode.wind ? WINDS[mode.wind][1] : 1;
     if (F) { const r = rivals[0]; if (r.m.material.map) r.m.material.map.dispose(); r.m.material.map = kiteTex(F.m, false, { color: F.color, mark: F.mark }); r.m.material.needsUpdate = true; r.s.material.uniforms.c.value.set(F.color); }
@@ -204,7 +210,7 @@ export function makeChapters(c) {
   }
   function festEnd() {
     const F = FEST[duel.rival], last = duel.rival === FEST.length - 1; rivals.forEach(r => { r.on = false; }); meter(false);
-    if (duel.won) { c.progress.fest = Math.max(c.progress.fest || 0, duel.rival + 1); c.save(); sync(); }
+    if (duel.won) { if ((c.progress.fest || 0) <= duel.rival) { const [name, color, mark] = PAPERS[8 + duel.rival]; G.earned.push({ src: kiteTex(-1, false, { color, mark }).image.toDataURL(), name: `${name} paper`, how: 'for your next kite' }); } c.progress.fest = Math.max(c.progress.fest || 0, duel.rival + 1); c.save(); sync(); }
     finish(4, duel.won ? [last ? 'Champion' : `${F.name} is beaten.`, last ? 'of Kite Hill.' : `${duel.lives === 3 ? 'Not a string lost.' : duel.lives === 1 ? 'On your last string.' : 'Two strings left.'}`, `${F.name}'s kite is drifting down over the hill. Catch it before ${F.name === 'Ustad Karim' ? 'the kids' : F.name} can, and it is yours to keep.`, 'Chase the kite']
       : [`${F.name} wins`, 'this time.', `${F.name} cut all three of your strings. Remember: ${F.line}`, 'Try again']);
   }
@@ -224,7 +230,7 @@ export function makeChapters(c) {
         if (speed > need && speed > rs) { r.hp -= dt * (speed - 1.5) * 0.42; duel.mine -= dt * 0.16 * (1 + level); } // even a winning string wears
         else if (t > (f.safe || 0)) { duel.mine -= dt * (0.28 + level * 0.3) * (F?.sharp || 1) * (rs > speed ? 1.6 : 1); danger = true; }
         if (r.hp <= 0) {
-          r.fall = 2.2; r.vy = 2; duel.cuts++; duel.combo++; duel.comboT = 5; const pts = 100 * Math.min(duel.combo, 5); duel.score += pts; duel.mine = Math.min(1, duel.mine + 0.06); sound.cut(); sound.tone(Math.min(duel.combo * 2, 12)); fx.burst(r.m.position, r.color, 34, 5); showDuel();
+          r.fall = 2.2; r.vy = 2; G.slow = 0.55; G.punch = 1; duel.cuts++; duel.combo++; duel.comboT = 5; const pts = 100 * Math.min(duel.combo, 5); duel.score += pts; duel.mine = Math.min(1, duel.mine + 0.06); sound.cut(); sound.tone(Math.min(duel.combo * 2, 12)); fx.burst(r.m.position, r.color, 34, 5); showDuel();
           hint(F ? (duel.cuts >= F.need ? `${F.name}'s kite is cut free!` : `Cut! ${F.need - duel.cuts} more.`) : duel.combo > 1 ? `${duel.combo} in a row! +${pts}` : `Cut! +${pts}`, 2);
           if (F && duel.cuts >= F.need && !duel.over) { duel.won = true; duel.over = 2.4; c.cheer?.(); }
         }
@@ -234,7 +240,7 @@ export function makeChapters(c) {
     if (o.s.visible && !o.got && Math.hypot(o.s.position.y - f.y, o.s.position.z - f.z) < 1.5) { o.got = 0.01; duel.mine = 1; duel.score += 50; sound.chime(); fx.burst(o.s.position, '#ffd98a', 20, 3); showDuel(); hint('String mended. +50', 2); }
     if (duel.mine <= 0) { duel.lives--; duel.combo = 0; duel.mine = 1; f.cut = 1.5; f.vy = 1; sound.cut(); fx.burst(mine.position, '#ffffff', 20, 3); showDuel(); if (duel.lives <= 0) duel.over = 2; else hint(duel.lives === 1 ? 'Last string.' : 'They cut you. Two strings left.', 3); }
     duel.danger = danger; $('cue').textContent = danger ? 'Move! They are cutting you' : 'Your string'; bar(duel.mine, danger || duel.mine < 0.35 ? '#e2553f' : '#4aa5ee');
-    return 'Snap';
+    return 'Tug';
   }
 
 
@@ -325,6 +331,7 @@ export function makeChapters(c) {
     if (n === 2) { G.state = 'hunt'; P.pos.set(0, 0, 3); showParts(); hint('Evening. Four shadows on this hill have nobody to make them. Find them.', 9); }
     if (n === 3) { G.state = 'lamps'; P.pos.set(0.1, 0, -11.5); showLamps(); hint('The lamps went out, and your kite is ready. Light the way up.', 8); }
     if (n === 4) { G.state = 'make'; P.pos.set(0.6, 0, -15.4); $('make').hidden = false; $('papers').firstElementChild.focus(); }
+    const m = G.mode || {}; $('tie').textContent = n !== 4 ? 'Tie the last knot' : FEST[m.fest] ? `Fly against ${FEST[m.fest].name}` : m.daily ? "Start today's challenge" : 'Let it fly';
   }
-  return { FEST, WINDS, PAPERS, MARKS, startDuel, repaint: () => { sync(); paint(); }, duel, rivals, update, people, kite, reset, leave, folk, design, f, orbs, orbAt, TASKS, swing, foe, get beat() { return beat; }, get fill() { return fill; } };
+  return { look: () => mine.material.map, FEST, WINDS, PAPERS, MARKS, startDuel, repaint: () => { sync(); paint(); }, duel, rivals, update, people, kite, reset, leave, folk, design, f, orbs, orbAt, TASKS, swing, foe, get beat() { return beat; }, get fill() { return fill; } };
 }

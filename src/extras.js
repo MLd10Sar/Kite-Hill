@@ -14,6 +14,7 @@ const STICKERS = [
   ['battle', 'Sky champion', 'Cut 10 kites in one battle', '#c8402f', 'cross'], ['runner', 'Kite runner', 'Catch 5 falling kites', '#e07b24', 'dash'], ['runking', 'Fastest on the hill', 'Catch all 8 kites in one run', '#b8327a', 'crown'],
   // festival stickers: shown in their own group after the first 18
   ['fest1', 'First win', 'Beat a festival rival', '#e84a1c', 'kite'], ['champion', 'Champion of the hill', 'Beat Ustad Karim', '#b3202f', 'crown'], ['trophy', 'Kite keeper', 'Catch a festival kite', '#1f8a6a', 'dash'], ['daily', 'Daily flyer', 'Finish a daily challenge', '#f59d1b', 'sun'],
+  ['lantern', 'Lamplighter', 'Light 12 roofs in one lantern flight', '#e07b24', 'lantern'], ['valley', 'The whole valley', 'Light all 30 roofs in one flight', '#2b2f6b', 'lantern'],
 ];
 const FIRST = 18; // the original journal page
 const L = (g, a, b, c, d) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); }, O = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
@@ -37,17 +38,21 @@ const ICON = { // drawn in white on a 128 badge; bg is the badge colour, for cut
   brush: g => { g.save(); g.translate(64, 60); g.rotate(-0.75); g.fillRect(-6, -40, 12, 44); poly(g, [[-9, 6], [9, 6], [0, 30]]); g.restore(); g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(30, 100); g.quadraticCurveTo(50, 86, 70, 100); g.stroke(); },
   dash: g => { poly(g, [[74, 26], [102, 56], [74, 92], [46, 56]]); g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round'; for (const [y, l] of [[46, 22], [60, 30], [74, 18]]) L(g, 38 - l, y, 34, y); L(g, 74, 92, 64, 108); },
   sun: (g, bg) => { g.strokeStyle = '#fff'; g.lineWidth = 7; g.lineCap = 'round'; for (let k = 0; k < 8; k++) L(g, 64 + Math.cos(k * 0.785) * 30, 64 + Math.sin(k * 0.785) * 30, 64 + Math.cos(k * 0.785) * 44, 64 + Math.sin(k * 0.785) * 44); O(g, 64, 64, 22); g.fillStyle = bg; O(g, 64, 64, 9); },
+  lantern: (g, bg) => { g.strokeStyle = '#fff'; g.lineWidth = 5; L(g, 64, 20, 64, 34); poly(g, [[46, 34], [82, 34], [92, 52], [84, 92], [44, 92], [36, 52]]); g.fillStyle = bg; g.beginPath(); g.moveTo(64, 46); g.quadraticCurveTo(82, 68, 64, 82); g.quadraticCurveTo(46, 68, 64, 46); g.fill(); g.fillStyle = '#fff'; L(g, 64, 92, 64, 108); },
   cross: g => { g.strokeStyle = '#fff'; g.lineWidth = 5; L(g, 30, 100, 98, 30); L(g, 30, 30, 98, 100); for (const x of [34, 94]) poly(g, [[x, 18], [x + 11, 29], [x, 42], [x - 11, 29]]); },
 };
 function badge(icon, color, locked) {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  g.fillStyle = locked ? '#cbbfb4' : '#fff'; O(g, 64, 64, 62); g.fillStyle = locked ? '#a89a90' : color; O(g, 64, 64, 55); g.fillStyle = '#fff';
-  if (locked) { g.font = 'bold 60px "Segoe UI",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 64, 68); } else ICON[icon](g, color);
+  if (locked) { // an empty place in the album, with a pale print of what belongs there
+    g.setLineDash([9, 8]); g.lineWidth = 3; g.strokeStyle = '#a58f7c'; g.beginPath(); g.arc(64, 64, 57, 0, 7); g.stroke(); g.setLineDash([]);
+    const b = document.createElement('canvas'); b.width = b.height = 128; const q = b.getContext('2d'); q.fillStyle = '#fff'; ICON[icon](q, '#fff'); q.globalCompositeOperation = 'source-in'; q.fillStyle = '#d9c5a4'; q.fillRect(0, 0, 128, 128); g.drawImage(b, 0, 0); return c.toDataURL();
+  }
+  g.fillStyle = '#fff'; O(g, 64, 64, 62); g.fillStyle = color; O(g, 64, 64, 55); g.fillStyle = '#fff'; ICON[icon](g, color);
   return c.toDataURL();
 }
 
 /** Stickers, butterflies, photo mode and the kite painter. */
-export function makeExtras({ Run, scene, camera, renderer, draw, G, P, cam, once, hint, sound, $, progress, save, T, C, MOVING, touch }) {
+export function makeExtras({ Fly, Run, scene, camera, renderer, draw, G, P, cam, once, hint, sound, $, progress, save, T, C, MOVING, touch }) {
   /* ---------- stickers ---------- */
   const owned = new Set(progress.stickers.filter(id => STICKERS.some(s => s[0] === id))), art = {}, queue = [];
   for (const [id, , , color, icon] of STICKERS) art[id] = [badge(icon, color), badge(icon, color, true)];
@@ -56,21 +61,21 @@ export function makeExtras({ Run, scene, camera, renderer, draw, G, P, cam, once
     kite1: () => G.state === 'end' && G.ch === 1, kite2: () => G.state === 'end' && G.ch === 2, kite3: () => G.state === 'end' && G.ch === 3,
     cat: () => T.cat.friend, goal: () => T.ball.goals >= 1, hattrick: () => T.ball.goals >= 3, marble12: () => T.got.size >= 12, marble24: () => T.got.size >= 24,
     pigeons: () => T.stats.pigeons, naan: () => P.boost > 0, knock: () => T.stats.knocks >= 3, fly1: () => progress.flutters >= 1, fly5: () => progress.flutters >= 5,
-    fest1: () => progress.fest >= 1, champion: () => progress.fest >= 5, trophy: () => progress.trophies.length > 0, daily: () => !!progress.daily,
+    fest1: () => progress.fest >= 1, champion: () => progress.fest >= 5, trophy: () => progress.trophies.length > 0, daily: () => !!progress.daily, lantern: () => progress.glow >= 12 || (G.state === 'glide' && Fly().S.lit >= 12), valley: () => progress.glow >= 30,
     photo: () => photos > 0, runner: () => progress.runCaught >= 5, runking: () => Run.state.perfect, painter: () => progress.useArt, battle: () => G.state === 'duel' && C.duel.cuts >= 10,
   };
   function stickers(dt) {
-    if (G.state !== 'title') for (const [id] of STICKERS) if (!owned.has(id) && TESTS[id]()) { owned.add(id); progress.stickers = [...owned]; save(); queue.push(id); }
+    if (G.state !== 'title') for (const [id] of STICKERS) if (!owned.has(id) && TESTS[id]()) { owned.add(id); progress.stickers = [...owned]; save(); const s = STICKERS.find(s => s[0] === id), won = { src: art[id][0], name: s[1], how: 'new sticker' }; G.earned.push(won); if (G.state !== 'end') queue.push(id); }
+    if (G.state === 'end' && $('won').children.length < Math.min(4, G.earned.length)) { const w = G.earned.at(-1 - $('won').children.length), d = document.createElement('div'), img = new Image(), text = document.createElement('span'), how = document.createElement('small'); img.src = w.src; img.alt = ''; text.textContent = w.name; how.textContent = w.how; text.append(how); d.append(img, text); d.style.animationDelay = `${0.5 + $('won').children.length * 0.18}s`; $('won').append(d); } // what this walk earned you
     if (toastT > 0) { if ((toastT -= dt) <= 0) $('toast').classList.remove('show'); }
     else if ((toastT -= dt) < -0.4 && queue.length) { // one at a time
       const id = queue.shift(), s = STICKERS.find(s => s[0] === id); $('toast').querySelector('img').src = art[id][0]; $('tname').textContent = `${s[1]} · ${owned.size} of ${STICKERS.length}`;
       $('toast').classList.add('show'); toastT = 3.2; sound.sparkle(); T.burst(v3(P.pos.x, P.pos.y + 2, P.pos.z), s[3], 16, 1.5);
     }
-    $('jBtn').textContent = `Journal ${owned.size}/${STICKERS.length}`;
   }
   function openJournal(on) {
     journal = on; $('journal').hidden = !on; if (!on) { $('c').focus(); return; }
-    $('jcount').textContent = owned.size === STICKERS.length ? 'Every sticker. The whole hill knows your name.' : `${owned.size} of ${STICKERS.length} stickers found. The grey ones say how to find them.`;
+    $('jcount').textContent = owned.size === STICKERS.length ? 'Every sticker. The whole hill knows your name.' : `${owned.size} of ${STICKERS.length} stickers. Each empty place says how to fill it.`;
     const fig = (src, name, how, has, cls) => { const f = document.createElement('figure'), img = new Image(), cap = document.createElement('figcaption'); img.src = src; img.alt = ''; cap.textContent = has ? name : how; f.className = (has ? '' : 'locked ') + (cls || ''); f.append(img, cap); return f; };
     const sticker = ([id, name, how]) => fig(art[id][owned.has(id) ? 0 : 1], name, how, owned.has(id));
     $('stickers').replaceChildren(...STICKERS.slice(0, FIRST).map(sticker)); $('stickers2').replaceChildren(...STICKERS.slice(FIRST).map(sticker));
@@ -80,23 +85,28 @@ export function makeExtras({ Run, scene, camera, renderer, draw, G, P, cam, once
     kiteArt ||= kites.map(([, , , look, m]) => kiteTex(m, false, look).image.toDataURL());
     $('kiteGallery').replaceChildren(...kites.map(([name, how, has], i) => fig(kiteArt[i], name, how, has, 'kite')));
     $('kcount').textContent = `${kites.filter(k => k[2]).length} of ${kites.length} kites.`;
+    const keys = touch ? [['Left stick', 'Walk. Push it all the way to run'], ['Drag', 'Look around'], ['Jump', 'Jump. Some marbles need it'], ['The paper button', 'Whatever you can do here'], ['On the roof', 'The stick steers your kite, Tug speeds it up']] : [['W A S D', 'Walk, or steer your kite'], ['Shift', 'Run'], ['Drag, arrow keys', 'Look around'], ['Space', 'Jump'], ['E', 'Use, pull or tug'], ['P, J, M', 'Photo, journal, sound'], ['Esc', 'Let go, or open the menu']];
+    $('controls').replaceChildren(...keys.flatMap(([a, b]) => { const t = document.createElement('dt'), d = document.createElement('dd'); t.textContent = a; d.textContent = b; return [t, d]; }));
     $('jclose').focus({ preventScroll: true }); $('journal').firstElementChild.scrollTop = 0;
   }
   $('jBtn').onclick = () => openJournal(true); $('jclose').onclick = () => openJournal(false);
   $('journal').onclick = e => { if (e.target.id === 'journal') openJournal(false); };
 
   /* ---------- butterflies: they come to you when you stand still, and a jump catches them ---------- */
-  const wing = canvasTex(64, 64, g => { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(34, 24, 24, 19, -0.45, 0, 7); g.fill(); g.beginPath(); g.ellipse(24, 46, 15, 13, 0.35, 0, 7); g.fill(); g.fillStyle = 'rgba(40,20,40,.35)'; O(g, 42, 20, 6); O(g, 22, 48, 4); });
+  const wing = canvasTex(128, 128, g => { // forewing and hindwing with a dark edge, veins and pale spots
+    const shape = (k, fill) => { g.save(); g.translate(4, 66); g.scale(k, k); g.fillStyle = fill; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(18, -46, 70, -66, 118, -58); g.bezierCurveTo(122, -34, 96, -6, 0, 2); g.fill(); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(50, -4, 92, 4, 88, 30); g.bezierCurveTo(84, 62, 46, 64, 34, 44); g.quadraticCurveTo(12, 26, 0, 0); g.fill(); g.restore(); };
+    shape(1, '#4a2a3a'); shape(0.86, '#ffffff'); g.strokeStyle = 'rgba(74,42,58,.45)'; g.lineWidth = 2; for (const [x, y] of [[96, 18], [84, 34], [66, 48], [74, 92], [52, 106]]) L(g, 6, 66, x, y); g.fillStyle = '#fff4d8'; for (const [x, y] of [[112, 14], [106, 28], [92, 40], [84, 96], [70, 110]]) O(g, x, y, 3.4);
+  });
   const COLORS = ['#ffb13d', '#ff6fa8', '#7fd3ff', '#fff1a8', '#c79be8', '#ff7a4d'], HOMES = [[0.4, -1.5], [-5.5, -35.5], [-2.2, -66.5], [1.6, -49], [9.4, -57.8], [-0.3, 6]];
   const flies = HOMES.map(([x, z], i) => {
     const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ map: wing, color: COLORS[i], side: THREE.DoubleSide, alphaTest: 0.5 });
-    const wings = [-1, 1].map(s => { const w = new THREE.Group(), m = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.22), mat); m.position.x = s * 0.11; m.scale.x = -s; m.rotation.x = -Math.PI / 2; w.add(m); g.add(w); return w; });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.01, 0.15, 5), new THREE.MeshBasicMaterial({ color: 0x3b2230 })); body.rotation.x = Math.PI / 2; g.add(body); g.scale.setScalar(1.9); scene.add(g);
+    const wings = [-1, 1].map(s => { const w = new THREE.Group(), m = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), mat); m.position.x = s * 0.1; m.scale.x = s; m.rotation.x = -Math.PI / 2; w.add(m); g.add(w); return w; });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.01, 0.15, 5), new THREE.MeshBasicMaterial({ color: 0x3b2230 })); body.rotation.x = Math.PI / 2; g.add(body); scene.add(g);
     const home = v3(x, groundAt(x, z), z); g.position.copy(home).setY(home.y + 2); return { g, wings, home, ph: i * 1.7, mode: 'roam', t: 0, c: COLORS[i], a: 0, cool: 0 };
   });
   const want = v3(), last = v3(); let still = 0;
   function butterflies(dt, t) {
-    const day = G.ch !== 4 && (G.ch !== 3 || G.final), walking = MOVING.includes(G.state);
+    const day = G.ch !== 4 && G.ch !== 6 && (G.ch !== 3 || G.final), walking = MOVING.includes(G.state);
     still = walking && P.speed < 0.3 && !P.hop ? still + dt : 0;
     for (const f of flies) {
       f.g.visible = day && f.mode !== 'hide'; f.t += dt; f.cool -= dt; if (!day) continue;
@@ -104,7 +114,7 @@ export function makeExtras({ Run, scene, camera, renderer, draw, G, P, cam, once
       if (f.mode === 'away') { f.g.position.y += dt * 2.6; f.g.position.x -= dt * 1.6; if (f.t > 3) { f.mode = 'hide'; f.t = 0; } }
       else {
         const near = Math.hypot(f.home.x - P.pos.x, f.home.z - P.pos.z) < 8 && Math.abs(f.home.y - P.pos.y) < 2.5;
-        if (f.mode === 'roam' && still > 1.2 && near && f.cool < 0 && !flies.some(o => o.mode === 'come')) { f.mode = 'come'; f.t = 0; f.a = Math.atan2(f.g.position.z - P.pos.z, f.g.position.x - P.pos.x); once('fly', 'A butterfly came to you. Jump to catch it.', 5); }
+        if (f.mode === 'roam' && still > 1.2 && (G.ch !== 1 || G.found || G.t > 60) && near && f.cool < 0 && !flies.some(o => o.mode === 'come')) { f.mode = 'come'; f.t = 0; f.a = Math.atan2(f.g.position.z - P.pos.z, f.g.position.x - P.pos.x); once('fly', 'A butterfly came to you. Jump to catch it.', 5); }
         if (f.mode === 'come') { f.a += dt * 0.75; want.set(P.pos.x + Math.cos(f.a) * 0.85, P.pos.y + 1.95 + Math.sin(t * 2.3 + f.ph) * 0.25, P.pos.z + Math.sin(f.a) * 0.85); if (f.t > 9 || !walking) { f.mode = 'roam'; f.cool = 6; } }
         else want.set(f.home.x + Math.sin(t * 0.45 + f.ph) * 2.4, f.home.y + 1.95 + Math.sin(t * 1.4 + f.ph) * 0.4, f.home.z + Math.cos(t * 0.33 + f.ph * 2) * 2.4);
         last.copy(f.g.position); f.g.position.lerp(want, 1 - Math.exp(-3 * dt)); f.g.position.y += Math.sin(t * 9 + f.ph) * 0.004;
@@ -114,6 +124,7 @@ export function makeExtras({ Run, scene, camera, renderer, draw, G, P, cam, once
           hint(progress.flutters === 1 ? 'Caught one! You let it go again.' : `Butterflies caught: ${progress.flutters}`, 3);
         }
       }
+      f.g.scale.setScalar(1.05 * clamp((f.g.position.distanceTo(camera.position) - 0.9) / 2.2, 0, 1)); // never a wing across the lens
       const flap = (0.5 + 0.5 * Math.sin(t * (f.mode === 'come' ? 14 : 18) + f.ph)) * 1.15; f.wings.forEach((w, s) => { w.rotation.z = (s ? 1 : -1) * flap; });
     }
   }
@@ -134,15 +145,15 @@ export function makeExtras({ Run, scene, camera, renderer, draw, G, P, cam, once
     camera.position.copy(look).addScaledVector(dir, photo.dist); camera.lookAt(look); camera.updateMatrixWorld();
   }
   const place = () => P.pos.y > 11 ? 'the rooftop' : P.pos.z < -60 && P.pos.y > 9 ? 'the garden' : P.pos.z < -42 ? 'the alley' : P.pos.y > 4.5 ? 'the terrace' : P.pos.z < -18 ? 'the steps' : 'the lane';
-  const when = () => G.final ? 'the next afternoon' : ['afternoon', 'evening', 'night', 'evening', 'afternoon'][G.ch - 1];
+  const when = () => G.final ? 'the next afternoon' : ['afternoon', 'evening', 'night', 'evening', 'afternoon', 'dusk'][G.ch - 1];
   function shoot() {
     frame(); draw(); // the WebGL picture can only be read in the same task as the render
     const src = renderer.domElement, W = 760, ih = Math.round((W * src.height) / src.width), pad = 30, cv = document.createElement('canvas'); cv.width = W + pad * 2; cv.height = ih + pad + 112;
     const g = cv.getContext('2d'); g.fillStyle = '#fbf6ea'; g.fillRect(0, 0, cv.width, cv.height);
     if ('filter' in g) g.filter = FILTERS[photo.filter][1]; g.drawImage(src, pad, pad, W, ih); g.filter = 'none';
     const v = g.createRadialGradient(pad + W / 2, pad + ih / 2, ih * 0.45, pad + W / 2, pad + ih / 2, W * 0.7); v.addColorStop(0, 'rgba(60,20,50,0)'); v.addColorStop(1, 'rgba(60,20,50,.32)'); g.fillStyle = v; g.fillRect(pad, pad, W, ih);
-    g.fillStyle = '#3b2230'; g.font = '30px "Segoe Print","Bradley Hand","Comic Sans MS",cursive'; g.fillText(`Kite Hill · ${place()}, ${when()}`, pad + 4, ih + pad + 62);
-    g.font = '600 17px "Segoe UI",sans-serif'; g.fillStyle = 'rgba(59,34,48,.55)'; g.textAlign = 'right'; g.fillText('BhmN', pad + W - 4, ih + pad + 62);
+    g.fillStyle = '#3b2230'; g.font = 'italic 500 30px Lora,serif'; g.fillText(`Kite Hill · ${place()}, ${when()}`, pad + 4, ih + pad + 62);
+    g.font = '600 17px Lora,serif'; g.fillStyle = 'rgba(59,34,48,.55)'; g.textAlign = 'right'; g.fillText('BhmN', pad + W - 4, ih + pad + 62);
     const img = new Image(); img.src = cv.toDataURL('image/jpeg', 0.9); img.alt = 'A photo you took'; img.tabIndex = 0; img.onclick = () => view(img.src); img.onkeydown = e => { if (e.key === 'Enter') view(img.src); };
     $('gallery').prepend(img); while ($('gallery').children.length > 8) $('gallery').lastChild.remove(); // shortcut: photos last for this visit only; too large for local storage
     photos++; sound.shutter(); $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
@@ -158,7 +169,7 @@ export function makeExtras({ Run, scene, camera, renderer, draw, G, P, cam, once
   $('sizes').replaceChildren(...[[5, 'Fine'], [12, 'Medium'], [24, 'Thick']].map(([s, name]) => { const b = button(name, () => { brush.size = s; syncTools(); }); b.dataset.s = s; return b; }));
   const syncTools = () => { [...$('inks').children].forEach((b, i) => b.setAttribute('aria-pressed', i === brush.ink)); [...$('sizes').children].forEach(b => b.setAttribute('aria-pressed', +b.dataset.s === brush.size)); }; syncTools();
   function guide() { // the empty kite in its paper colour, the same shape as the kite texture
-    bg.clearRect(0, 0, 256, 256); bg.fillStyle = getComputedStyle($('papers').children[C.design.paper]).backgroundColor;
+    bg.clearRect(0, 0, 256, 256); bg.fillStyle = C.PAPERS[C.design.paper][1];
     poly(bg, [[128, 16], [244, 120], [128, 232], [12, 120]]); bg.strokeStyle = 'rgba(80,45,40,.4)'; bg.lineWidth = 3; L(bg, 128, 16, 128, 232); L(bg, 12, 120, 244, 120);
   }
   const at = e => { const r = pad.getBoundingClientRect(); return [((e.clientX - r.left) * 256) / r.width, ((e.clientY - r.top) * 256) / r.height]; };

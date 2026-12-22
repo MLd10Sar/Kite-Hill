@@ -67,3 +67,11 @@ export function update(wind, tension, bright) {
 
 /** The roofs cheer: a swell of distant voices (band-passed noise bursts) under a rising run. */
 export const cheer = () => { if (!ctx) return; for (let k = 0; k < 10; k++) hiss(700 + (k % 3) * 400, 0.5, 0.12 + (k % 4) * 0.04, k * 0.09); [0, 2, 4, 7, 9, 11, 14].forEach((k, i) => pluck(note(k + 7), ctx.currentTime + 0.25 + i * 0.09, 0.22)); };
+
+/** A held chord under the lantern flight. It opens up as the valley lights. level 0..1; 0 lets it fade away. */
+let chord = null;
+export const pad = level => {
+  if (!ctx) return; const t = ctx.currentTime;
+  if (!chord) { const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 300; g.gain.value = 0; f.connect(g).connect(master); for (const [k, d] of [[-7, 0], [0, 3], [4, -4], [9, 5]]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = note(k); o.detune.value = d; o.connect(f); o.start(); } chord = { f, g }; }
+  chord.g.gain.setTargetAtTime(level * 0.05, t, 1.2); chord.f.frequency.setTargetAtTime(260 + level * 1300, t, 1.5);
+};

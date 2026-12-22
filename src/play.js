@@ -30,7 +30,7 @@ export function makePlay({ scene, G, P, hint, once, sound, $, progress, save, mo
   const M = 130, BOX = 22, air = new Float32Array(M * 3), ag = new THREE.BufferGeometry(); ag.setAttribute('position', new THREE.BufferAttribute(air, 3));
   const petal = canvasTex(64, 64, g => { g.fillStyle = '#fff'; g.translate(32, 32); g.rotate(0.6); g.beginPath(); g.ellipse(0, 0, 25, 12, 0, 0, 7); g.fill(); });
   const airMat = new THREE.PointsMaterial({ map: petal, size: 0.13, transparent: true, depthWrite: false, fog: false, opacity: 0.85 }), drift = new THREE.Points(ag, airMat); drift.frustumCulled = false; scene.add(drift);
-  const AIR = { 1: ['#fff3cf', 0.11], 2: ['#f3a3cf', 0.14], 3: ['#ffd56a', 0.34], 4: ['#f3a3cf', 0.14], 5: ['#fff3cf', 0.11] }; // colour and size by chapter
+  const AIR = { 1: ['#fff3cf', 0.11], 2: ['#f3a3cf', 0.14], 3: ['#ffd56a', 0.34], 4: ['#f3a3cf', 0.14], 5: ['#fff3cf', 0.11], 6: ['#f3a3cf', 0.14] }; // colour and size by chapter
 
   /* ---------- smoke from the bakery and two chimneys ---------- */
   const smokeTex = canvasTex(128, 128, g => { g.fillStyle = 'rgba(255,255,255,.9)'; for (const [x, y, r] of [[64, 70, 38], [42, 62, 26], [86, 58, 28], [62, 44, 27]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } });
@@ -38,13 +38,14 @@ export function makePlay({ scene, G, P, hint, once, sound, $, progress, save, mo
 
   /* ---------- marbles ---------- */
   const MC = ['#ff6a4d', '#4ac4ff', '#ffd23f', '#7be06a', '#d98cff', '#ff8cc0'];
+  const swirls = {}, glass = c => swirls[c] ||= canvasTex(64, 32, g => { g.fillStyle = c; g.fillRect(0, 0, 64, 32); g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,.85)'; for (const x of [6, 38]) { g.beginPath(); g.moveTo(x, 32); g.bezierCurveTo(x + 22, 22, x - 10, 10, x + 14, 0); g.stroke(); } g.fillStyle = 'rgba(40,16,50,.28)'; g.fillRect(0, 0, 64, 9); });
   const marbles = MARBLES.map(([x, z, high], i) => {
-    const g = new THREE.Group(), m = new THREE.Mesh(BALL, new THREE.MeshBasicMaterial({ color: MC[i % 6] })), dot = new THREE.Mesh(BALL, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const g = new THREE.Group(), m = new THREE.Mesh(BALL, new THREE.MeshBasicMaterial({ map: glass(MC[i % 6]) })), dot = new THREE.Mesh(BALL, new THREE.MeshBasicMaterial({ color: 0xffffff }));
     const shine = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: MC[i % 6], transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    m.scale.setScalar(0.12); dot.scale.setScalar(0.035); dot.position.set(0.05, 0.07, 0.07); shine.scale.setScalar(0.75); g.add(m, dot, shine);
+    m.scale.setScalar(0.12); dot.scale.setScalar(0.035); dot.position.set(0.05, 0.07, 0.07); shine.scale.setScalar(0.42); shine.material.opacity = 0.6; g.add(m, dot, shine);
     g.position.set(x, groundAt(x, z) + (high ? 2.35 : 0.4), z); scene.add(g); return { g, i, y: g.position.y };
   });
-  const got = new Set(progress.marbles), counter = () => { $('bag').textContent = `Marbles ${got.size} of ${MARBLES.length}`; };
+  const got = new Set(progress.marbles), counter = () => { $('bag').innerHTML = '<i></i>'; $('bag').append(`${got.size} of ${MARBLES.length}`); $('bag').setAttribute('aria-label', `Marbles ${got.size} of ${MARBLES.length}`); };
   marbles.forEach(m => { m.g.visible = !got.has(m.i); }); counter();
   function collect(m) {
     got.add(m.i); m.g.visible = false; progress.marbles = [...got]; save(); counter(); burst(m.g.position, MC[m.i % 6], 18); sound.tone(got.size % 8 + 2);
@@ -141,7 +142,7 @@ export function makePlay({ scene, G, P, hint, once, sound, $, progress, save, mo
   function update(dt, t) {
     if (P.hop > 0) { P.vh -= 12.5 * dt; P.hop += P.vh * dt; if (P.hop <= 0) { P.hop = P.vh = 0; sound.step(); burst(up(0.06), '#e6cfa8', 8, 1.1); } }
     P.boost = Math.max(0, P.boost - dt); if (P.boost && P.speed > 4 && Math.random() < dt * 12) burst(up(0.3), '#ffd98a', 1, 0.7);
-    $('bag').hidden = G.ch === 4; for (const m of marbles) { m.g.visible = G.ch !== 4 && !got.has(m.i); if (!m.g.visible) continue;
+    $('bag').hidden = G.ch === 4 || G.ch === 6; for (const m of marbles) { m.g.visible = G.ch !== 4 && !got.has(m.i); if (!m.g.visible) continue;
       m.g.position.y = m.y + Math.sin(t * 2.2 + m.i) * 0.06; m.g.rotation.y = t * 1.5 + m.i;
       if (moving() && Math.hypot(m.g.position.x - P.pos.x, m.g.position.z - P.pos.z) < 0.85 && Math.abs(m.g.position.y - (P.pos.y + P.hop + 0.9)) < 0.9) collect(m);
     }

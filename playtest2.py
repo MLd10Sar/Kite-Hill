@@ -52,9 +52,18 @@ G.mode=m; k.reset(5); n=0; while(G.state==='run'&&n++<30*200){ const c=S.cur; if
 ok(k.progress.daily===m.day,'daily done is saved '+k.progress.daily);
 // stickers and journal
 k.progress.fest=5; run(1); ok(['fest1','champion','trophy','daily'].every(i=>k.X.owned.has(i)),'festival stickers awarded');
-k.X.openJournal(true); ok($('stickers').children.length===18&&$('stickers2').children.length===4&&$('kiteGallery').children.length===18,'journal: 18 + 4 stickers, 18 kites'); k.X.openJournal(false);
+k.X.openJournal(true); ok($('stickers').children.length===18&&$('stickers2').children.length===6&&$('kiteGallery').children.length===18,'journal: 18 + 6 stickers, 18 kites'); k.X.openJournal(false);
 // the save on disk
 const saved=JSON.parse(localStorage.getItem('kite-hill')); ok(saved.v===2&&saved.fest===5&&Array.isArray(saved.trophies)&&saved.daily===m.day,'save on disk is version 2');
+// lantern flight
+{ const Fly=k.Fly,K=Fly.K,Z=Fly.S; G.mode=null; k.progress.glow=0; k.progress.stickers=k.progress.stickers.filter(x=>x!=='lantern'); k.X.owned.delete('lantern');
+  ok(Fly.lamps.length===30,'30 dark lanterns are placed'); k.reset(6); tick(); ok(G.state==='glide'&&!$('goal').hidden&&!$('meter').hidden,'lantern flight starts');
+  let low=0,far=0; const roofOK=()=>{ if(K.p.y<-30)low++; if(K.p.x>40||K.p.x<-420||K.p.z<-420||K.p.z>140)far++ };
+  let s=0; while(G.state==='glide'&&s<200){ keys.clear(); tick(); roofOK(); s+=dt } ok(G.state==='end'&&low===0&&far===0,'no hands: flight ends by itself after '+s.toFixed(0)+' s with '+Z.lit+' lit, never lost or underground ('+low+','+far+')');
+  const pilot=(late)=>{ k.reset(6); let s=0,c=0; while(G.state==='glide'&&s<300){ if((c+=dt)>late){ c=0; keys.clear(); if(!Z.over){ const l=Fly.lamps.filter(l=>!l.lit).sort((a,b)=>Math.hypot(a.x-K.p.x,a.z-K.p.z)-Math.hypot(b.x-K.p.x,b.z-K.p.z))[0]; if(l){ const w=Math.atan2(-(l.z-K.p.z),-(l.x-K.p.x)),d=Math.atan2(Math.sin(w-K.h),Math.cos(w-K.h)),y=l.y+Math.hypot(l.x-K.p.x,l.z-K.p.z)*.12; if(d>.1)keys.add('KeyD'); if(d<-.1)keys.add('KeyA'); if(K.p.y<y-1)keys.add('KeyW'); if(K.p.y>y+1)keys.add('KeyS') } } } tick(); roofOK(); s+=dt } keys.clear(); return Z.lit+' in '+s.toFixed(0)+' s' };
+  const quick=pilot(0), n1=Z.lit; run(1); ok(n1>=12&&k.progress.glow===n1&&k.X.owned.has('lantern'),'a good pilot lights '+quick+'; best and sticker saved'); ok($('won').children.length>0,'the end screen shows what was earned'); const slowRun=pilot(.5); ok(Z.lit>0,'a slow pilot (half-second reactions) lights '+slowRun);
+  ok(low===0&&far===0,'never underground or lost ('+low+','+far+')'); k.reset(6); run(3); k.reset(1); tick(); ok(!Fly.lamps[0].glow.visible&&G.state==='walk'&&k.kites[0].mesh.visible,'leaving the flight puts the hill back'); }
+ok(!$('goal').hidden&&$('goal').textContent.includes('no shadow'),'chapter 1 says what to look for'); ok($('papers').children[8].firstChild.tagName==='CANVAS','the bench shows real kites');
 return log }'''
 
 MIGRATE = r'''()=>{ const p=kite.progress; kite.save(); return { p:JSON.parse(JSON.stringify(p)), disk:JSON.parse(localStorage.getItem('kite-hill')) } }'''
@@ -88,15 +97,15 @@ with sync_playwright() as pw:
     # a returning player (the version 1 save) sees every chapter, the modes, and the chapter by name
     ctx = b.new_context(viewport={'width': 900, 'height': 520}); ctx.add_init_script('if (!sessionStorage.done) { localStorage.setItem("kite-hill", %s); sessionStorage.done = 1 }' % json.dumps(json.dumps(V1)))
     pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(URL); pg.wait_for_selector('#title:not([hidden])', timeout=120000)
-    ok(pg.inner_text('#go') == 'Continue: The sixth kite' and pg.is_visible('#modes') and pg.locator('#chapters button:visible').count() == 5, 'returning player: Continue: The sixth kite, all chapters and modes')
-    ok(pg.inner_text('#daily').startswith('Daily:'), 'title shows the daily challenge: ' + pg.inner_text('#daily'))
+    ok(pg.inner_text('#go') == 'Continue: The sixth kite' and pg.is_visible('#modes') and pg.locator('[data-ch]:visible').count() == 6, 'returning player: Continue: The sixth kite, all chapters and modes')
+    ok(pg.inner_text('#daily').startswith('Today: '), 'title shows the daily challenge: ' + pg.inner_text('#daily'))
     pg.click('#festBtn'); ok(pg.is_visible('#fest') and pg.evaluate("document.activeElement.textContent==='Fly'"), 'festival panel opens with focus on the first rival')
     pg.keyboard.press('Escape'); ok(not pg.is_visible('#fest'), 'Escape closes it')
     small = [n for n in pg.evaluate("[...document.querySelectorAll('#modes button,#chapters button')].filter(b=>b.offsetParent).map(b=>b.getBoundingClientRect().height)") if n < 44]; ok(not small, 'title buttons at least 44 px tall')
     # Menu goes back to the title and keeps the saved chapter
     pg.click('#festBtn'); pg.click('#ladder .go >> nth=0'); pg.wait_for_timeout(1500); ok(pg.is_visible('#make'), 'festival match opens the bench')
     pg.click('#tie'); pg.wait_for_timeout(500); pg.click('#menuBtn'); pg.wait_for_timeout(1800)
-    ok(pg.is_visible('#title') and not pg.is_visible('#hud') and pg.inner_text('#go') == 'Continue: The sixth kite', 'Menu returns to the title, saved chapter kept')
+    ok(pg.is_visible('#title') and pg.evaluate("document.getElementById('hud').hidden && document.getElementById('goal').hidden") and pg.inner_text('#go') == 'Continue: The sixth kite', 'Menu returns to the title, saved chapter kept')
     pg.click('#go'); pg.wait_for_timeout(1500); pg.keyboard.press('Escape'); pg.wait_for_timeout(1800); ok(pg.is_visible('#title'), 'Esc while walking opens the menu')
     pg.close()
     # phone portrait: the hint is readable and the ending owns the screen
