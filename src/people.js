@@ -14,7 +14,7 @@ export function makePerson({ tunic = '#f2b84b', trim = '#8d3350', trousers = '#f
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body); root.scale.setScalar(scale);
   const part = (geo, color, parent, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, extra = {}) => {
-    const m = new THREE.Mesh(geo, ghost ? ghostMat : toon({ color, emissive: new THREE.Color(color).multiplyScalar(0.13), ...extra }, { paint: 0.04 }));
+    const m = new THREE.Mesh(geo, ghost ? ghostMat : toon({ color, emissive: new THREE.Color(color).multiplyScalar(0.13), ...extra }, { paint: 0.04, rim: 0.9 }));
     m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = !ghost;
     if (!ghost) m.add(new THREE.Mesh(geo, ink));
     parent.add(m); return m;

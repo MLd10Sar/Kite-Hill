@@ -72,7 +72,7 @@ const saved=JSON.parse(localStorage.getItem('kite-hill')); ok(saved.v===2&&saved
   k.reset(3); tick(); ok(Fly.lamps.every(l=>l.glow.visible),'chapter 3: everybody you met keeps a light on in the valley'); k.reset(1); tick(); ok(Fly.lamps.every(l=>!l.glow.visible),'no lanterns by day');
   k.X.openJournal(true); ok($('pins').children.length===30&&$('pins').querySelectorAll('.met').length===30,'journal map: 30 lights'); $('pins').children[4].click(); ok($('who').textContent==='Bibi Gul','touching a light on the map says who lives there'); k.X.openJournal(false);
   ok(low===0&&far===0,'never underground or lost ('+low+','+far+')'); k.reset(6); run(3); k.reset(1); tick(); ok(!Fly.lamps[0].glow.visible&&G.state==='walk'&&k.kites[0].mesh.visible,'leaving the flight puts the hill back'); }
-ok(!$('goal').hidden&&$('goal').textContent.includes('no shadow'),'chapter 1 says what to look for'); ok($('papers').children[8].firstChild.tagName==='CANVAS','the bench shows real kites');
+ok(!$('goal').hidden&&$('goal').textContent.includes('no shadow'),'chapter 1 says what to look for'); { const px=()=>{ const g=k.renderer.getContext(),b=new Uint8Array(400*4); k.draw(); g.readPixels(200,200,20,20,g.RGBA,g.UNSIGNED_BYTE,b); return b.reduce((x,y)=>x+y) }; const lit=px(); k.Light.on=false; const plain=px(); k.Light.on=true; ok(lit>0&&plain>0&&lit!==plain&&px()>0,'the finishing light changes the picture, and the plain picture is there without it'); } ok($('papers').children[8].firstChild.tagName==='CANVAS','the bench shows real kites');
 return log }'''
 
 MIGRATE = r'''()=>{ const p=kite.progress; kite.save(); return { p:JSON.parse(JSON.stringify(p)), disk:JSON.parse(localStorage.getItem('kite-hill')) } }'''

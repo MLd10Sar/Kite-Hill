@@ -50,7 +50,7 @@ Needs Python 3 and Playwright.
 pip install playwright
 python -m playwright install chromium
 python3 playtest.py     # the original 120 checks
-python3 playtest2.py    # 74 checks for version 2: save migration, festival, chase, daily, rooftop, journal, menus, lantern flight
+python3 playtest2.py    # 75 checks for version 2: save migration, festival, chase, daily, rooftop, journal, menus, lantern flight
 ```
 
 The play test opens `index.html#test`, plays through every chapter and mode, and prints one line per check. The `#test` address turns on a test hook (`window.kite`); normal players never see it.
@@ -65,6 +65,7 @@ src/
   world.js     the hill, houses, sky, collision areas, toon material
   people.js    characters and their animation
   chapters.js  chapters 2 and 3, kite making, night flight, kite battle
+  light.js     the finishing light: glow, sun and moon beams, colour grade (switches itself off on slow machines)
   play.js      marbles, cat, football, pigeons, toys, jump, particles
   extras.js    stickers and journal, butterflies, photo mode, kite painter
   glide.js     lantern flight over the city, the valley map

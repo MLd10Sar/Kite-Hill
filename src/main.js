@@ -8,6 +8,7 @@ import { makeRunning } from './running.js';
 import { makeRooftop } from './rooftop.js';
 import { makeGlide } from './glide.js';
 import * as sound from './sound.js';
+import { makeLight } from './light.js';
 
 const $ = id => document.getElementById(id), { damp, lerp, clamp } = THREE.MathUtils;
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -24,12 +25,12 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xf0cfa6, 45, 430);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1200);
 const sun = new THREE.DirectionalLight(0xffdfae, 3.5); sun.castShadow = true;
-sun.shadow.mapSize.setScalar(touch ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2;
+sun.shadow.mapSize.setScalar(touch ? 1024 : 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.radius = 1.4;
 Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 27, bottom: -27, near: 1, far: 150 });
 const hemi = new THREE.HemisphereLight(0x93acec, 0xd9a58c, 1.75);
 scene.add(sun, sun.target, hemi);
 
-const world = buildWorld(scene);
+const world = buildWorld(scene), Light = makeLight(renderer, camera);
 const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 66 : 50; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
@@ -423,7 +424,7 @@ export function step(dt) {
   const r = $('ring'); r.hidden = !G.target; if (G.target) { const s = screen(G.target.pos); r.style.transform = `translate(${s.x}px,${s.y}px)`; }
   sound.update(0.35 + Math.sin(t * 0.5) * 0.25 + (P.pos.y > 4 ? 0.2 : 0), G.state === 'reel' && useHeld ? (G.pulling ? 0.7 : 1) : 0, G.gave || G.ch === 3 || G.ch === 6);
 }
-export const draw = () => renderer.render(scene, camera);
+export const draw = () => { renderer.render(scene, camera); Light.draw(); };
 
 let last = 0, slow = 0, frames = 0;
 function loop(now) {
@@ -431,7 +432,7 @@ function loop(now) {
   const raw = (now - last) / 1000; last = now; if (raw <= 0) return;
   if (X.paused()) X.frame(); else { const slow = G.slow > 0 && !calm; G.slow -= raw; step(Math.min(raw, 0.05) * (slow ? 0.28 : 1)); } draw();
   // drop resolution if the machine cannot hold about 40 fps
-  if (raw < 0.2) { slow += raw; if (++frames === 90) { if (slow / 90 > 0.025 && dpr > 0.75) { dpr = Math.max(0.75, dpr - 0.25); renderer.setPixelRatio(dpr); resize(); } slow = frames = 0; } }
+  if (raw < 0.2) { slow += raw; if (++frames === 90) { if (slow / 90 > 0.025 && dpr <= 1 && Light.on) Light.on = false; else if (slow / 90 > 0.025 && dpr > 0.75) { dpr = Math.max(0.75, dpr - 0.25); renderer.setPixelRatio(dpr); resize(); } slow = frames = 0; } }
 }
 const input = { keys, stick, get tap() { return useTap; }, get held() { return useHeld; }, clear() { useTap = useHeld = false; } };
 for (const k of ['runBest', 'runCaught']) if (!(Number.isInteger(progress[k]) && progress[k] >= 0)) progress[k] = 0;
@@ -459,5 +460,5 @@ const Fly = makeGlide({ scene, camera, G, P, C, T, input, hint, sound, $, progre
 const X = makeExtras({ Fly: () => Fly, Run, scene, camera, renderer, draw, G, P, cam, once, hint, sound, $, progress, save: () => save(), T, C, MOVING, touch });
 mood('day'); C.reset(1); boy.root.position.copy(ROOF); boy.root.rotation.y = ROOF_YAW; step(0.016); draw();
 $('mono').hidden = true; $('title').hidden = false;
-if (TEST) window.kite = { Fly, toMenu, Roof, dailyFor, openFest, save, Run, X, C, T, progress, $, finish, G, P, cam, kites, keys, step, draw, reset, groundAt, canStand, renderer, camera, world, boy, use: v => { useHeld = v; if (v) useTap = true; }, pathLen };
+if (TEST) window.kite = { Light, Fly, toMenu, Roof, dailyFor, openFest, save, Run, X, C, T, progress, $, finish, G, P, cam, kites, keys, step, draw, reset, groundAt, canStand, renderer, camera, world, boy, use: v => { useHeld = v; if (v) useTap = true; }, pathLen };
 else requestAnimationFrame(n => { last = n; loop(n + 16); });

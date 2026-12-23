@@ -3,7 +3,9 @@ import * as THREE from 'three';
 // Direction from the scene towards the low western sun.
 export const SUN = new THREE.Vector3(-0.62, 0.40, -0.68).normalize();
 export const time = { value: 0 };
-const night = { value: 0 }, lit = { value: 0 }; // how dark it is, and how many windows are lit (0..1)
+const night = { value: 0 }, lit = { value: 0 }, glowOf = { value: new THREE.Color('#ffdfae') }; // how dark it is, and how many windows are lit (0..1)
+/** What light.js needs to know about the hour. */
+export const look = { night, sun: { value: new THREE.Vector3(1, 0.9, 0.7) }, dark: { value: new THREE.Vector3() } };
 /** The valley: where it is lit (a small map painted from above) and where the player's lantern hangs (xyz, strength). */
 export const VALLEY = { x0: -400, x1: -60, z0: -410, z1: 120, n: 96 };
 const glowData = new Uint8Array(VALLEY.n ** 2), glowMap = new THREE.DataTexture(glowData, VALLEY.n, VALLEY.n, THREE.RedFormat); glowMap.minFilter = glowMap.magFilter = THREE.LinearFilter; glowMap.needsUpdate = true;
@@ -70,10 +72,10 @@ const WIND = `
   float wk = WEIGHT;
   transformed += vec3(sin(wp)+.4*sin(wp*2.7), .35*sin(wp*1.6+1.), cos(wp*.8)) * wk;`;
 
-export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = false, valley = windows } = {}) {
+export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = false, valley = windows, rim = 0, fields = false } = {}) {
   const m = new THREE.MeshToonMaterial({ gradientMap, ...opts });
   m.onBeforeCompile = s => {
-    s.uniforms.uTime = time; s.uniforms.uNight = night; s.uniforms.uLit = lit; if (valley) { s.uniforms.uMap = { value: glowMap }; s.uniforms.uKite = lantern; }
+    s.uniforms.uTime = time; s.uniforms.uNight = night; s.uniforms.uLit = lit; s.uniforms.uSun = glowOf; if (valley) { s.uniforms.uMap = { value: glowMap }; s.uniforms.uKite = lantern; }
     s.vertexShader = `uniform float uTime; varying vec3 vW; ${windows ? 'varying vec3 vL, vS, vO;' : ''}\n` + s.vertexShader.replace('#include <begin_vertex>',
       `#include <begin_vertex>
        vec4 wp4 = vec4(transformed,1.);
@@ -83,7 +85,7 @@ export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = fal
        #endif
        vec3 wpos = (modelMatrix*wp4).xyz; vW = wpos;
        ${wind ? WIND.replace('WEIGHT', wind) : ''}`);
-    s.fragmentShader = `varying vec3 vW; uniform float uNight, uLit; ${valley ? 'uniform sampler2D uMap; uniform vec4 uKite;' : ''} ${windows ? 'varying vec3 vL, vS, vO;' : ''}
+    s.fragmentShader = `varying vec3 vW; uniform float uNight, uLit, uTime; uniform vec3 uSun; ${valley ? 'uniform sampler2D uMap; uniform vec4 uKite;' : ''} ${windows ? 'varying vec3 vL, vS, vO;' : ''}
       float h3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
       float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
         return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
@@ -92,7 +94,12 @@ export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = fal
       `#include <color_fragment>
        float pn = n3(vW*vec3(1.1,.7,1.1)) * .6 + smoothstep(.35,.65,n3(vW*vec3(3.1,6.5,3.1)+7.))*.4;
        diffuseColor.rgb *= 1. + (pn-.5)*${(paint * 2).toFixed(3)};
+       ${fields ? `float rv = abs(vW.x + 168. - 30.*sin(vW.z/62.) - 11.*sin(vW.z/23.)), fg = h3(vec3(floor(vW.xz/vec2(9.,15.)+n3(vW*.05)), 3.)); // small fields, greener towards the water
+       diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.36,.42,.13), vec3(.55,.46,.17), fg)*(.8+.3*step(.5,fract(vW.z*.55+fg*7.))), (1.-smoothstep(16.,70.,rv))*(.35+.5*step(.35,fg)));` : ''}
+       float cloud = smoothstep(.40,.56, n3(vec3(vW.xz*.016+uTime*vec2(.022,.013), 2.))*.72 + n3(vec3(vW.xz*.05+uTime*vec2(.03,.018), 9.))*.28); // shadows of passing clouds
+       diffuseColor.rgb *= mix(vec3(1.), vec3(.45,.45,.70), cloud*mix(.7,.09,smoothstep(-80.,-36.,vW.x))*(1.-uNight*.7));
        ${valley ? `float lm = texture2D(uMap, vec2((vW.x-(${VALLEY.x0}.))/${VALLEY.x1 - VALLEY.x0}., (vW.z-(${VALLEY.z0}.))/${VALLEY.z1 - VALLEY.z0}.)).r;
+       diffuseColor.rgb *= 1.-uNight*.56; // the valley sleeps darker than the hill, so its windows can shine
        float kd = distance(vW, uKite.xyz); totalEmissiveRadiance += vec3(1.,.5,.17)*(uKite.w*exp(-kd*kd/110.)*.4 + lm*(.05+uNight*.3)*(.55+.9*n3(vW*.13)));` : ''}
        ${windows ? `if (vL.y < .499) { // windows are laid out along each wall in the building's own measure, so they never crawl or get cut
          bool sd = abs(vL.x) > abs(vL.z); float len = sd ? vS.z : vS.x, along = (sd ? vL.z : vL.x) + .5; vec2 cells = vec2(max(1.,floor(len/2.5)), max(1.,floor(vS.y/2.7))), q = vec2(along, vL.y+.5)*cells, f = fract(q);
@@ -102,10 +109,14 @@ export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = fal
          diffuseColor.rgb *= mix(.68,1.,smoothstep(0.,3.4,(vL.y+.5)*vS.y)); }
        else { vec2 e=(.5-abs(vL.xz))*vS.xz; float m=min(e.x,e.y); // a parapet round every roof, with its own small shade
          diffuseColor.rgb *= mix(1., m<.42 ? 1.16 : mix(.72,.97,smoothstep(.42,2.,m)), 1.-smoothstep(150.,270.,distance(vW,cameraPosition))); }` : ''}`);
+    if (rim) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', // low sun behind a shape draws a bright edge round it
+      `{ vec3 vd = normalize(vViewPosition), sv = normalize((viewMatrix*vec4(${SUN.toArray().map(v => v.toFixed(4)).join()},0.)).xyz); float back = smoothstep(-.2,.9,dot(-vd,sv));
+        outgoingLight += uSun*${rim < 0 ? `diffuseColor.rgb*back*${(-rim).toFixed(2)}` : `pow(1.-clamp(dot(normal,vd),0.,1.),2.6)*(.25+back)*smoothstep(-.35,.5,dot(normal,sv))*${rim.toFixed(2)}`}; }
+      #include <opaque_fragment>`);
     if (flatNormals) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>',
       'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
-  m.customProgramCacheKey = () => [wind, flatNormals, paint, windows, valley].join();
+  m.customProgramCacheKey = () => [wind, flatNormals, paint, windows, valley, rim, fields].join();
   return m;
 }
 
@@ -279,7 +290,7 @@ function foliage(list) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(ix);
-  const mesh = new THREE.Mesh(g, toon({ map: leafTex, alphaTest: 0.35, vertexColors: true, side: THREE.DoubleSide, emissive: 0x2c3606 }, { wind: '.045', flatNormals: true, paint: 0.05 }));
+  const mesh = new THREE.Mesh(g, toon({ map: leafTex, alphaTest: 0.35, vertexColors: true, side: THREE.DoubleSide, emissive: 0x2c3606 }, { wind: '.045', flatNormals: true, paint: 0.05, rim: -0.42 }));
   mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTex, alphaTest: 0.5 });
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
@@ -542,7 +553,7 @@ export function buildWorld(scene) {
   sh.box(0, 0.5, 0, 34, 1, 34, '#e6d3ad').box(0, 5, 0, 17, 9, 17, '#f3e6cb', { low: 0.8 }).box(0, 9.7, 0, 17.6, 0.7, 17.6, '#3f9fae').geo(CYL, '#3f9fae', 0, 11.6, 0, 6.2, 3.4, 6.2).geo(new THREE.SphereGeometry(1, 28, 14, 0, 6.29, 0, 1.75), '#36b3bd', 0, 14.6, 0, 7, 7.8, 7).geo(CONE, '#e6bb58', 0, 23.6, 0, 0.3, 3, 0.3);
   for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; sh.at(SHRINE[0], -30, SHRINE[1], 0.2 + a).box(0, 5, 8.6, 6, 8, 0.4, '#3f9fae').box(0, 4.4, 8.85, 4, 6.4, 0.2, '#5b5f86').geo(CYL, '#5b5f86', 0, 7.6, 8.85, 2, 0.2, 2, Math.PI / 2); for (const q of [-1]) sh.geo(CYL, '#f3e6cb', q * 14.5, 9, 14.5, 1.1, 18, 1.1).geo(CYL, '#36b3bd', q * 14.5, 17, 14.5, 1.6, 0.7, 1.6).geo(new THREE.SphereGeometry(1, 12, 8), '#36b3bd', q * 14.5, 19.6, 14.5, 1.2, 2, 1.2); }
   scene.add(sh.mesh(toon({ vertexColors: true })), sh.lines()); roofs.push({ x: SHRINE[0], z: SHRINE[1], top: -7, r: 8, shrine: true });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), toon({ color: '#bfa678' }, { paint: 0.05, valley: true }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), toon({ color: '#bfa678' }, { paint: 0.05, valley: true, fields: true }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -30.2; scene.add(floor);
 
   out.sky = sky(scene); out.ridges = mountains(scene); river(scene, out.sky.uniforms);
@@ -615,7 +626,7 @@ export function buildWorld(scene) {
   const moodOf = m => {
     const u = out.sky.uniforms;
     for (const k of ['low', 'mid', 'top', 'glow', 'disc']) u[k].value.set(...m[k]);
-    u.stars.value = night.value = m.night;
+    u.stars.value = night.value = m.night; glowOf.value.set(m.sun[0]).multiplyScalar(m.sun[1] / 3.5); look.sun.value.set(...m.glow); look.dark.value.set(...m.dark);
     out.sky.clouds.forEach(c => c.color.set(m.cloud)); out.ridges.forEach(r => r.color.set(m.ridge)); scene.fog.color.set(m.fog); out.light(m.lit);
     return m;
   };
@@ -624,15 +635,15 @@ export function buildWorld(scene) {
   /** Any moment between two moods, for an evening that really gets dark. */
   out.mix = (a, b, k) => moodOf(Object.fromEntries(Object.keys(MOODS[a]).map(q => [q, blend(MOODS[a][q], MOODS[b][q], k)])));
 
-  out.birds = birds(scene);
+  out.birds = birds(scene); verge(scene);
   return out;
 }
 
 const LAMPS = [[-1.9, 0, -16.6], [-1.85, 5, -30.65], [-11, 5, -41], [2.62, 9.5, -54.3], [-7.8, 9.5, -62]];
 const MOODS = {
-  day: { low: [1, .86, .66], mid: [.62, .80, .90], top: [.22, .50, .80], glow: [1, .91, .74], disc: [1, .86, .6], night: 0, lit: 0, cloud: '#ffffff', ridge: '#ffffff', fog: '#f0cfa6', kite: '#ffffff', sun: ['#ffdfae', 3.5], hemi: ['#93acec', '#d9a58c', 1.75] },
-  dusk: { low: [1, .64, .42], mid: [.93, .60, .58], top: [.33, .30, .60], glow: [1, .74, .46], disc: [1, .6, .35], night: 0.25, lit: 0.12, cloud: '#ffbfa6', ridge: '#e9b2b8', fog: '#e9a488', kite: '#ffd9c4', sun: ['#ffae78', 3.4], hemi: ['#8f8ae0', '#c98398', 1.5] },
-  night: { low: [.24, .33, .55], mid: [.12, .19, .40], top: [.04, .07, .20], glow: [.36, .47, .72], disc: [.95, .97, 1], night: 1, lit: 0.03, cloud: '#46558a', ridge: '#43558c', fog: '#2b3b69', kite: '#8390c4', sun: ['#a9c6ff', 1.5], hemi: ['#5a76cc', '#39406f', 1.15] },
+  day: { dark: [.16, .1, .42], low: [1, .85, .70], mid: [.56, .79, .95], top: [.15, .41, .77], glow: [1, .90, .72], disc: [1, .86, .6], night: 0, lit: 0, cloud: '#ffffff', ridge: '#ffffff', fog: '#f0cfa6', kite: '#ffffff', sun: ['#ffdfae', 3.5], hemi: ['#93acec', '#d9a58c', 1.75] },
+  dusk: { dark: [.3, .06, .5], low: [1, .62, .36], mid: [.92, .52, .56], top: [.27, .25, .58], glow: [1, .76, .44], disc: [1, .6, .35], night: 0.25, lit: 0.12, cloud: '#ffbfa6', ridge: '#e9b2b8', fog: '#e9a488', kite: '#ffd9c4', sun: ['#ffae78', 3.4], hemi: ['#8f8ae0', '#c98398', 1.5] },
+  night: { dark: [.02, .1, .4], low: [.26, .38, .64], mid: [.12, .19, .40], top: [.04, .07, .20], glow: [.36, .47, .72], disc: [.95, .97, 1], night: 1, lit: 0.03, cloud: '#46558a', ridge: '#43558c', fog: '#2b3b69', kite: '#8390c4', sun: ['#b9d0ff', 2.5], hemi: ['#5c80e6', '#3a4684', 1.3] },
 };
 let glowT;
 export const glowTex = () => glowT ||= canvasTex(128, 128, g => { const r = g.createRadialGradient(64, 64, 2, 64, 64, 64); r.addColorStop(0, 'rgba(255,214,140,.95)'); r.addColorStop(0.25, 'rgba(255,170,80,.4)'); r.addColorStop(1, 'rgba(255,140,60,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
@@ -662,6 +673,19 @@ function garden(b, masses, parapet, out) {
   out.swing = new THREE.Group(); out.swingParts = s; out.swing.position.set(0.2, 12.5, -69.2);
 }
 
+/** Grass and wild flowers where the paving meets the walls. */
+function verge(scene) {
+  let q = 41; const r = (a, b) => { q = (q * 16807) % 2147483647; return a + (q / 2147483647) * (b - a); }, p = [], c = [], idx = [], col = new THREE.Color(); // own dice, so the hill stays as it was
+  const blade = (x, y, z, h, lean, turn, color) => { const k = p.length / 3, cx = Math.cos(turn), cz = Math.sin(turn), w = 0.013 + h * 0.035; for (const [s, t] of [[-1, 0], [1, 0], [0, 1]]) { p.push(x + cx * s * w * (1 - t) + cz * lean * t, y + h * t, z + cz * s * w * (1 - t) - cx * lean * t); col.set(color).multiplyScalar(0.62 + t * 0.55); c.push(col.r, col.g, col.b); } idx.push(k, k + 1, k + 2); };
+  const tuft = (x, y, z) => { const n = 7 + Math.floor(r(0, 7)), tone = ['#7f9f3f', '#9ab24c', '#6b8f45', '#b7ae52'][Math.floor(r(0, 4))]; for (let k = 0; k < n; k++) blade(x + r(-0.09, 0.09), y, z + r(-0.09, 0.09), r(0.1, 0.32), r(-0.12, 0.12), r(0, 6.28), tone);
+    if (r(0, 1) < 0.38) { const petal = ['#fff3d6', '#f7c84c', '#ef5a44', '#c79be8', '#ff9fc0'][Math.floor(r(0, 5))]; for (let f = 0; f < 3; f++) { const fx = x + r(-0.1, 0.1), fz = z + r(-0.1, 0.1), h = r(0.2, 0.34); blade(fx, y, fz, h, 0, r(0, 6), '#6b8f45'); for (let k = 0; k < 5; k++) blade(fx, y + h, fz, 0.035, 0.055, k * 1.2566, petal); } } };
+  const row = (n, x0, z0, x1, z1, y0, y1 = y0) => { for (let k = 0; k < n; k++) { if (n3js(k * 0.31 + x0 + z0) < 0.42) continue; const t = r(0, 1), z = z0 + (z1 - z0) * t; if (x0 === 1.98 && (z > -1 || z > -7.2 && z < -4.4)) continue; tuft(x0 + (x1 - x0) * t + r(-0.05, 0.05), y0 + (y1 - y0) * t, z0 + (z1 - z0) * t + r(-0.05, 0.05)); } };
+  const n3js = v => 0.5 + 0.5 * Math.sin(v * 2.1) * Math.cos(v * 0.7);
+  row(150, -2.2, -17.5, -2.2, 8.5, 0); row(46, 1.98, -17.6, 1.98, 8.5, 0); row(70, -11.35, -41.8, -11.35, -30.3, 5); row(80, -11.2, -30.2, -2.6, -30.2, 5); row(60, -11.2, -41.85, 0.5, -41.85, 5); row(30, 5.95, -53.55, 12.4, -53.55, 12);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, k) => k % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, toon({ vertexColors: true, side: THREE.DoubleSide }, { wind: '.02*fract(position.y*.999)', flatNormals: true, paint: 0.05, rim: -0.3 })); m.receiveShadow = true; scene.add(m);
+}
+
 function birds(scene) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.3, 0, 0, -0.3, 0.8, 0, -0.1, 0, 0, 0.3, 0, 0, -0.3, -0.8, 0, -0.1], 3));
@@ -680,14 +704,17 @@ function birds(scene) {
 
 function sky(scene) {
   const m = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN }, stars: { value: 0 }, ...Object.fromEntries(['low', 'mid', 'top', 'glow', 'disc'].map(k => [k, { value: new THREE.Vector3(...MOODS.day[k]) }])) },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: SUN }, t: time, stars: { value: 0 }, ...Object.fromEntries(['low', 'mid', 'top', 'glow', 'disc'].map(k => [k, { value: new THREE.Vector3(...MOODS.day[k]) }])) },
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 d; uniform vec3 sun,low,mid,top,glow,disc; uniform float stars;
+    fragmentShader: `varying vec3 d; uniform vec3 sun,low,mid,top,glow,disc; uniform float stars,t;
       float hs(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+      float ns(vec2 x){ vec2 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(hs(vec3(i,1.)),hs(vec3(i+vec2(1,0),1.)),f.x),mix(hs(vec3(i+vec2(0,1),1.)),hs(vec3(i+vec2(1,1),1.)),f.x),f.y); }
       void main(){ vec3 v=normalize(d); float h=max(v.y,0.), s=max(dot(v,sun),0.);
         vec3 c=mix(low,mid,smoothstep(0.,.2,h)); c=mix(c,top,smoothstep(.14,.75,h));
         if(stars>.5){ vec3 q=v*150., i=floor(q), f=fract(q)-.5; c+=step(.985,hs(i))*smoothstep(.32,.05,length(f))*smoothstep(.02,.2,h)*vec3(.9,.95,1.); }
-        c=mix(c,glow,pow(s,5.)*.8); c+=disc*(pow(s,60.)*.35+smoothstep(.9986,.9991,s));
+        vec2 w=v.xz/(h+.22); w=vec2(w.x*.8+w.y*.6,w.y*.8-w.x*.6)*vec2(.7,3.4)+t*.006; float ci=ns(w*1.3)*.5+ns(w*2.9+4.)*.32+ns(w*6.5)*.18; // high, thin streaks of cloud
+        c=mix(c,mix(low,vec3(1.),.45),smoothstep(.5,.82,ci)*smoothstep(.06,.3,h)*(stars>.5?.10:.5));
+        c=mix(c,glow,pow(s,8.)*.72); c+=disc*(pow(s,60.)*.35+smoothstep(.9986,.9991,s));
         gl_FragColor=vec4(min(c,1.),1.); }`,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 20), m); dome.renderOrder = -10; scene.add(dome);
