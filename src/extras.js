@@ -16,6 +16,7 @@ const STICKERS = [
   ['fest1', 'First win', 'Beat a festival rival', '#e84a1c', 'kite'], ['champion', 'Champion of the hill', 'Beat Ustad Karim', '#b3202f', 'crown'], ['trophy', 'Kite keeper', 'Catch a festival kite', '#1f8a6a', 'dash'], ['daily', 'Daily flyer', 'Finish a daily challenge', '#f59d1b', 'sun'],
   ['lantern', 'Lamplighter', 'Light 12 roofs in one lantern flight', '#e07b24', 'lantern'], ['valley', 'The whole valley', 'Light all 30 roofs in one flight', '#2b2f6b', 'lantern'],
   ['names', 'Every light has a name', 'Meet all 30 neighbours on lantern flights', '#2f6fb5', 'door'],
+  ['tushla', 'Full pockets', 'Win a game of tushla bazi', '#1f9a98', 'marbles'], ['sang', 'Good arm', 'Win a game of sangirag', '#8d6a4a', 'ball'], ['tokhm', 'Hard shell', 'Win three eggs in tokhm jangi', '#c8402f', 'egg'],
 ];
 const FIRST = 18; // the original journal page
 const L = (g, a, b, c, d) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); }, O = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
@@ -40,6 +41,7 @@ const ICON = { // drawn in white on a 128 badge; bg is the badge colour, for cut
   dash: g => { poly(g, [[74, 26], [102, 56], [74, 92], [46, 56]]); g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round'; for (const [y, l] of [[46, 22], [60, 30], [74, 18]]) L(g, 38 - l, y, 34, y); L(g, 74, 92, 64, 108); },
   sun: (g, bg) => { g.strokeStyle = '#fff'; g.lineWidth = 7; g.lineCap = 'round'; for (let k = 0; k < 8; k++) L(g, 64 + Math.cos(k * 0.785) * 30, 64 + Math.sin(k * 0.785) * 30, 64 + Math.cos(k * 0.785) * 44, 64 + Math.sin(k * 0.785) * 44); O(g, 64, 64, 22); g.fillStyle = bg; O(g, 64, 64, 9); },
   lantern: (g, bg) => { g.strokeStyle = '#fff'; g.lineWidth = 5; L(g, 64, 20, 64, 34); poly(g, [[46, 34], [82, 34], [92, 52], [84, 92], [44, 92], [36, 52]]); g.fillStyle = bg; g.beginPath(); g.moveTo(64, 46); g.quadraticCurveTo(82, 68, 64, 82); g.quadraticCurveTo(46, 68, 64, 46); g.fill(); g.fillStyle = '#fff'; L(g, 64, 92, 64, 108); },
+  egg: (g, bg) => { g.beginPath(); g.ellipse(64, 66, 27, 36, 0, 0, 7); g.fill(); g.strokeStyle = bg; g.lineWidth = 5; g.beginPath(); [[37, 62], [48, 54], [56, 66], [68, 52], [78, 66], [91, 58]].forEach(([x, y]) => g.lineTo(x, y)); g.stroke(); },
   cross: g => { g.strokeStyle = '#fff'; g.lineWidth = 5; L(g, 30, 100, 98, 30); L(g, 30, 30, 98, 100); for (const x of [34, 94]) poly(g, [[x, 18], [x + 11, 29], [x, 42], [x - 11, 29]]); },
 };
 function badge(icon, color, locked) {
@@ -62,7 +64,7 @@ export function makeExtras({ Fly, Run, scene, camera, renderer, draw, G, P, cam,
     kite1: () => G.state === 'end' && G.ch === 1, kite2: () => G.state === 'end' && G.ch === 2, kite3: () => G.state === 'end' && G.ch === 3,
     cat: () => T.cat.friend, goal: () => T.ball.goals >= 1, hattrick: () => T.ball.goals >= 3, marble12: () => T.got.size >= 12, marble24: () => T.got.size >= 24,
     pigeons: () => T.stats.pigeons, naan: () => P.boost > 0, knock: () => T.stats.knocks >= 3, fly1: () => progress.flutters >= 1, fly5: () => progress.flutters >= 5,
-    fest1: () => progress.fest >= 1, champion: () => progress.fest >= 5, trophy: () => progress.trophies.length > 0, daily: () => !!progress.daily, lantern: () => progress.glow >= 12 || (G.state === 'glide' && Fly().S.lit >= 12), valley: () => progress.glow >= 30, names: () => progress.names.length >= 30,
+    fest1: () => progress.fest >= 1, champion: () => progress.fest >= 5, trophy: () => progress.trophies.length > 0, daily: () => !!progress.daily, lantern: () => progress.glow >= 12 || (G.state === 'glide' && Fly().S.lit >= 12), valley: () => progress.glow >= 30, names: () => progress.names.length >= 30, tushla: () => progress.games[0] > 0, sang: () => progress.games[1] > 0, tokhm: () => progress.games[2] > 0,
     photo: () => photos > 0, runner: () => progress.runCaught >= 5, runking: () => Run.state.perfect, painter: () => progress.useArt, battle: () => G.state === 'duel' && C.duel.cuts >= 10,
   };
   function stickers(dt) {
@@ -146,7 +148,7 @@ export function makeExtras({ Fly, Run, scene, camera, renderer, draw, G, P, cam,
     camera.position.copy(look).addScaledVector(dir, photo.dist); camera.lookAt(look); camera.updateMatrixWorld();
   }
   const place = () => P.pos.y > 11 ? 'the rooftop' : P.pos.z < -60 && P.pos.y > 9 ? 'the garden' : P.pos.z < -42 ? 'the alley' : P.pos.y > 4.5 ? 'the terrace' : P.pos.z < -18 ? 'the steps' : 'the lane';
-  const when = () => G.final ? 'the next afternoon' : ['afternoon', 'evening', 'night', 'evening', 'afternoon', 'dusk'][G.ch - 1];
+  const when = () => G.final ? 'the next afternoon' : ['afternoon', 'evening', 'night', 'evening', 'afternoon', 'dusk', 'afternoon'][G.ch - 1];
   function shoot() {
     frame(); draw(); // the WebGL picture can only be read in the same task as the render
     const src = renderer.domElement, W = 760, ih = Math.round((W * src.height) / src.width), pad = 30, cv = document.createElement('canvas'); cv.width = W + pad * 2; cv.height = ih + pad + 112;

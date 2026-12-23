@@ -53,6 +53,13 @@ export function groundAt(x, z, nearY = null) {
   }
   return best;
 }
+/** The highest walkable floor at or just under a height, so a rolling thing can fall from one level to the next. */
+export function floorAt(x, z, y) {
+  let best = null; for (const a of AREAS) { if (x < a.x0 || x > a.x1 || z < a.z0 || z > a.z1) continue; const f = a.y0 + (a.y1 - a.y0) * (a.axis === 'z' ? (z - a.z0) / (a.z1 - a.z0) : a.axis === 'x' ? (x - a.x0) / (a.x1 - a.x0) : 0); if (f <= y + 0.35 && (best === null || f > best)) best = f; }
+  return best;
+}
+/** Where the grass is being pushed aside: xyz and strength, for the player and the ball. */
+export const feet = { value: [new THREE.Vector4(0, -99, 0, 0), new THREE.Vector4(0, -99, 0, 0)] };
 export function canStand(x, z, y) {
   if (groundAt(x, z, y) === null) return false;
   return !BLOCKS.some(b => !b.off && Math.abs(b.y - y) < 1.5 && (b.x - x) ** 2 + (b.z - z) ** 2 < b.r * b.r);
@@ -69,14 +76,14 @@ gradientMap.needsUpdate = true;
 
 const WIND = `
   float wp = uTime*1.7 + wpos.x*.55 + wpos.z*.4;
-  float wk = WEIGHT;
+  float wk = (WEIGHT)*(.6+1.5*smoothstep(.35,1.,sin(wpos.x*.11+wpos.z*.07-uTime*.8)*.6+sin(wpos.z*.05+uTime*.31)*.4)); // gusts cross the hill
   transformed += vec3(sin(wp)+.4*sin(wp*2.7), .35*sin(wp*1.6+1.), cos(wp*.8)) * wk;`;
 
-export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = false, valley = windows, rim = 0, fields = false } = {}) {
+export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = false, valley = windows, rim = 0, fields = false, parts = false } = {}) {
   const m = new THREE.MeshToonMaterial({ gradientMap, ...opts });
   m.onBeforeCompile = s => {
-    s.uniforms.uTime = time; s.uniforms.uNight = night; s.uniforms.uLit = lit; s.uniforms.uSun = glowOf; if (valley) { s.uniforms.uMap = { value: glowMap }; s.uniforms.uKite = lantern; }
-    s.vertexShader = `uniform float uTime; varying vec3 vW; ${windows ? 'varying vec3 vL, vS, vO;' : ''}\n` + s.vertexShader.replace('#include <begin_vertex>',
+    s.uniforms.uTime = time; s.uniforms.uNight = night; s.uniforms.uLit = lit; s.uniforms.uSun = glowOf; if (parts) s.uniforms.uFeet = feet; if (valley) { s.uniforms.uMap = { value: glowMap }; s.uniforms.uKite = lantern; }
+    s.vertexShader = `uniform float uTime; varying vec3 vW; ${parts ? 'attribute float tip; uniform vec4 uFeet[2];' : ''} ${windows ? 'varying vec3 vL, vS, vO;' : ''}\n` + s.vertexShader.replace('#include <begin_vertex>',
       `#include <begin_vertex>
        vec4 wp4 = vec4(transformed,1.);
        #ifdef USE_INSTANCING
@@ -84,7 +91,8 @@ export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = fal
        ${windows ? 'vL = position; vS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vO = instanceMatrix[3].xyz;' : ''}
        #endif
        vec3 wpos = (modelMatrix*wp4).xyz; vW = wpos;
-       ${wind ? WIND.replace('WEIGHT', wind) : ''}`);
+       ${wind ? WIND.replace('WEIGHT', wind) : ''}
+       ${parts ? 'for (int i=0;i<2;i++) { vec2 fd = wpos.xz-uFeet[i].xz; float fk = (1.-smoothstep(.12,.62,length(fd)))*step(abs(wpos.y-uFeet[i].y),.9)*tip*uFeet[i].w; transformed += vec3(normalize(fd+1e-4)*.24,-.13).xzy*fk; }' : ''}`);
     s.fragmentShader = `varying vec3 vW; uniform float uNight, uLit, uTime; uniform vec3 uSun; ${valley ? 'uniform sampler2D uMap; uniform vec4 uKite;' : ''} ${windows ? 'varying vec3 vL, vS, vO;' : ''}
       float h3(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
       float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
@@ -116,7 +124,7 @@ export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = fal
     if (flatNormals) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>',
       'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
-  m.customProgramCacheKey = () => [wind, flatNormals, paint, windows, valley, rim, fields].join();
+  m.customProgramCacheKey = () => [wind, flatNormals, paint, windows, valley, rim, fields, parts].join();
   return m;
 }
 
@@ -675,15 +683,15 @@ function garden(b, masses, parapet, out) {
 
 /** Grass and wild flowers where the paving meets the walls. */
 function verge(scene) {
-  let q = 41; const r = (a, b) => { q = (q * 16807) % 2147483647; return a + (q / 2147483647) * (b - a); }, p = [], c = [], idx = [], col = new THREE.Color(); // own dice, so the hill stays as it was
-  const blade = (x, y, z, h, lean, turn, color) => { const k = p.length / 3, cx = Math.cos(turn), cz = Math.sin(turn), w = 0.013 + h * 0.035; for (const [s, t] of [[-1, 0], [1, 0], [0, 1]]) { p.push(x + cx * s * w * (1 - t) + cz * lean * t, y + h * t, z + cz * s * w * (1 - t) - cx * lean * t); col.set(color).multiplyScalar(0.62 + t * 0.55); c.push(col.r, col.g, col.b); } idx.push(k, k + 1, k + 2); };
-  const tuft = (x, y, z) => { const n = 7 + Math.floor(r(0, 7)), tone = ['#7f9f3f', '#9ab24c', '#6b8f45', '#b7ae52'][Math.floor(r(0, 4))]; for (let k = 0; k < n; k++) blade(x + r(-0.09, 0.09), y, z + r(-0.09, 0.09), r(0.1, 0.32), r(-0.12, 0.12), r(0, 6.28), tone);
+  let q = 41; const r = (a, b) => { q = (q * 16807) % 2147483647; return a + (q / 2147483647) * (b - a); }, p = [], c = [], tip = [], idx = [], col = new THREE.Color(); // own dice, so the hill stays as it was
+  let floorY = 0; const blade = (x, y, z, h, lean, turn, color) => { const k = p.length / 3, cx = Math.cos(turn), cz = Math.sin(turn), w = 0.013 + h * 0.035; for (const [s, t] of [[-1, 0], [1, 0], [0, 1]]) { p.push(x + cx * s * w * (1 - t) + cz * lean * t, y + h * t, z + cz * s * w * (1 - t) - cx * lean * t); col.set(color).multiplyScalar(0.62 + t * 0.55); c.push(col.r, col.g, col.b); tip.push(y + h * t - floorY > 0.05 ? 1 : 0); } idx.push(k, k + 1, k + 2); };
+  const tuft = (x, y, z) => { floorY = y; const n = 7 + Math.floor(r(0, 7)), tone = ['#7f9f3f', '#9ab24c', '#6b8f45', '#b7ae52'][Math.floor(r(0, 4))]; for (let k = 0; k < n; k++) blade(x + r(-0.09, 0.09), y, z + r(-0.09, 0.09), r(0.1, 0.32), r(-0.12, 0.12), r(0, 6.28), tone);
     if (r(0, 1) < 0.38) { const petal = ['#fff3d6', '#f7c84c', '#ef5a44', '#c79be8', '#ff9fc0'][Math.floor(r(0, 5))]; for (let f = 0; f < 3; f++) { const fx = x + r(-0.1, 0.1), fz = z + r(-0.1, 0.1), h = r(0.2, 0.34); blade(fx, y, fz, h, 0, r(0, 6), '#6b8f45'); for (let k = 0; k < 5; k++) blade(fx, y + h, fz, 0.035, 0.055, k * 1.2566, petal); } } };
   const row = (n, x0, z0, x1, z1, y0, y1 = y0) => { for (let k = 0; k < n; k++) { if (n3js(k * 0.31 + x0 + z0) < 0.42) continue; const t = r(0, 1), z = z0 + (z1 - z0) * t; if (x0 === 1.98 && (z > -1 || z > -7.2 && z < -4.4)) continue; tuft(x0 + (x1 - x0) * t + r(-0.05, 0.05), y0 + (y1 - y0) * t, z0 + (z1 - z0) * t + r(-0.05, 0.05)); } };
   const n3js = v => 0.5 + 0.5 * Math.sin(v * 2.1) * Math.cos(v * 0.7);
   row(150, -2.2, -17.5, -2.2, 8.5, 0); row(46, 1.98, -17.6, 1.98, 8.5, 0); row(70, -11.35, -41.8, -11.35, -30.3, 5); row(80, -11.2, -30.2, -2.6, -30.2, 5); row(60, -11.2, -41.85, 0.5, -41.85, 5); row(30, 5.95, -53.55, 12.4, -53.55, 12);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, k) => k % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, toon({ vertexColors: true, side: THREE.DoubleSide }, { wind: '.02*fract(position.y*.999)', flatNormals: true, paint: 0.05, rim: -0.3 })); m.receiveShadow = true; scene.add(m);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, k) => k % 3 === 1 ? 1 : 0), 3)); g.setAttribute('tip', new THREE.Float32BufferAttribute(tip, 1)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, toon({ vertexColors: true, side: THREE.DoubleSide }, { wind: 'tip*.03', parts: true, flatNormals: true, paint: 0.05, rim: -0.3 })); m.receiveShadow = true; scene.add(m);
 }
 
 function birds(scene) {

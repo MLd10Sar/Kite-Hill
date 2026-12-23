@@ -46,6 +46,10 @@ export const jump = () => slide(230, 420, 0.14, 0.07), kick = () => { slide(170,
 export const meow = () => { slide(520, 840, 0.16, 0.06, 'sawtooth'); slide(840, 430, 0.3, 0.06, 'sawtooth', 0.14); }, purr = () => { for (let k = 0; k < 16; k++) hiss(120, 0.06, 0.8, k * 0.075); slide(600, 900, 0.2, 0.04, 'sawtooth'); };
 export const knock = () => { for (let k = 0; k < 3; k++) slide(210, 120, 0.07, 0.4, 'triangle', k * 0.17); }, splash = () => { hiss(1400, 0.4, 0.35); hiss(2600, 0.25, 0.2, 0.08); }, flutter = () => { for (let k = 0; k < 14; k++) hiss(1100 + k * 60, 0.05, 0.22, k * 0.055); };
 
+// small hard things: glass on glass, stone on stone, a tapped shell, a cracked one
+export const thud = v => slide(190, 80, 0.09, Math.min(0.3, v * 0.35));
+export const clink = v => { const k = Math.min(1, v / 3); slide(2900 + Math.random() * 500, 2300, 0.05, 0.05 + k * 0.16, 'triangle'); slide(5200, 4100, 0.03, 0.03 + k * 0.05); }, clack = v => { slide(420 + Math.random() * 90, 190, 0.06, 0.1 + v * 0.3, 'triangle'); hiss(1500, 0.05, 0.12 + v * 0.35); };
+export const tick = h => { for (const w of [0, 0.16]) { slide(500 + h * 1700, 420 + h * 1500, 0.05 + h * 0.05, 0.28, 'triangle', w); } }, crack = () => { hiss(2600, 0.05, 0.7); hiss(1700, 0.09, 0.4, 0.05); slide(700, 240, 0.07, 0.2, 'triangle'); }, whoosh = () => hiss(700, 0.28, 0.25);
 export const shutter = () => { hiss(3200, 0.07, 0.5); hiss(1600, 0.1, 0.3, 0.08); };
 export const sparkle = () => { if (ctx) [0, 4, 7, 11].forEach((k, i) => pluck(note(k + 14), ctx.currentTime + i * 0.07, 0.2)); };
 

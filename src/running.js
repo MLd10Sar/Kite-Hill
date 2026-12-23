@@ -13,7 +13,7 @@ function project(p) { // how far along the route the nearest point is
   LEN.forEach((l, i) => { const a = PATH[i], b = PATH[i + 1], t = clamp(((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (l * l), 0, 1), d = Math.hypot(a.x + (b.x - a.x) * t - p.x, a.z + (b.z - a.z) * t - p.z); if (d < bd) { bd = d; best = acc + t * l; } acc += l; });
   return best;
 }
-const KIDS = [['Omid', { tunic: '#5fb0c9', trim: '#2b5c86', cap: '#d9c7a0' }], ['Nilab', { tunic: '#d9648c', trim: '#7b3a78', scarf: '#f3c84c' }], ['Zarif', { tunic: '#7fae4a', trim: '#3d6b2a', cap: '#5a4438' }], ['Pari', { tunic: '#f2a93b', trim: '#a0522d', scarf: '#2f86d6' }]];
+export const KIDS = [['Omid', { tunic: '#5fb0c9', trim: '#2b5c86', cap: '#d9c7a0' }], ['Nilab', { tunic: '#d9648c', trim: '#7b3a78', scarf: '#f3c84c' }], ['Zarif', { tunic: '#7fae4a', trim: '#3d6b2a', cap: '#5a4438' }], ['Pari', { tunic: '#f2a93b', trim: '#a0522d', scarf: '#2f86d6' }]];
 const PAPER = ['#e2463a', '#2f86d6', '#3fa65f', '#8a5bd0', '#ee6f9b', '#f07a2b'], ROUND = 8;
 
 /** Kite running: kites are cut in the sky, and you race the neighbourhood kids to catch them. */

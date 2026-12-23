@@ -276,7 +276,7 @@ export function makeChapters(c) {
     const flying = ['fly', 'bloom', 'duel'].includes(G.state), carry = G.ch === 3 && !G.final && G.state === 'lamps';
     mine.visible = flying || carry || G.final || G.state === 'make'; mineShadow.visible = G.final; mineString.visible = (flying && f.cut <= 0) || G.final;
     foe.visible = foeString.visible = G.state === 'fly' && f.n >= 3;
-    hero.tail.visible = !carry; // the scarf end would poke through the paper
+    hero.tail.visible = !carry && hero.root.visible; // the scarf end would poke through the paper
     if (G.state === 'make') { mine.scale.setScalar(0.5); mine.position.set(0.9, 1.85 + Math.sin(t * 1.5) * 0.03, camera.aspect < 1 ? -13.4 : -13.75); mine.rotation.set(0, -Math.PI / 2 + Math.sin(t * 0.9) * 0.25, Math.sin(t * 0.7) * 0.06); }
     else if (carry) { mine.scale.setScalar(0.36); hero.body.localToWorld(mine.position.set(0, 1.02, -0.3)); hero.body.getWorldQuaternion(mine.quaternion); mine.rotateY(Math.PI); mine.rotateZ(0.25); }
     else if (flying) {
