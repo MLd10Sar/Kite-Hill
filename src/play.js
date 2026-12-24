@@ -30,7 +30,7 @@ export function makePlay({ scene, G, P, hint, once, sound, $, progress, save, mo
   const M = 130, BOX = 22, air = new Float32Array(M * 3), ag = new THREE.BufferGeometry(); ag.setAttribute('position', new THREE.BufferAttribute(air, 3));
   const petal = canvasTex(64, 64, g => { g.fillStyle = '#fff'; g.translate(32, 32); g.rotate(0.6); g.beginPath(); g.ellipse(0, 0, 25, 12, 0, 0, 7); g.fill(); });
   const airMat = new THREE.PointsMaterial({ map: petal, size: 0.13, transparent: true, depthWrite: false, fog: false, opacity: 0.85 }), drift = new THREE.Points(ag, airMat); drift.frustumCulled = false; scene.add(drift);
-  const AIR = { 1: ['#fff3cf', 0.11], 2: ['#f3a3cf', 0.14], 3: ['#ffd56a', 0.34], 4: ['#f3a3cf', 0.14], 5: ['#fff3cf', 0.11], 6: ['#f3a3cf', 0.14], 7: ['#fff3cf', 0.11] }; // colour and size by chapter
+  const AIR = { 1: ['#fff3cf', 0.11], 2: ['#f3a3cf', 0.14], 3: ['#ffd56a', 0.34], 4: ['#f3a3cf', 0.14], 5: ['#fff3cf', 0.11], 6: ['#f3a3cf', 0.14], 7: ['#fff3cf', 0.11], 8: ['#f3a3cf', 0.14] }; // colour and size by chapter
 
   /* ---------- smoke from the bakery and two chimneys ---------- */
   const smokeTex = canvasTex(128, 128, g => { g.fillStyle = 'rgba(255,255,255,.9)'; for (const [x, y, r] of [[64, 70, 38], [42, 62, 26], [86, 58, 28], [62, 44, 27]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } });
@@ -121,7 +121,7 @@ export function makePlay({ scene, G, P, hint, once, sound, $, progress, save, mo
   for (const d of [[0, 1, 0], [0, -1, 0], [1, 0.3, 0.4], [-1, 0.3, 0.4], [0.2, 0.3, -1], [0.5, -0.4, 0.9], [-0.6, -0.5, -0.7]]) { const n = v3(...d).normalize().multiplyScalar(0.125); shape(BALL, '#3b2230', ball, n.x, n.y, n.z, 0.06, 0.06, 0.06, false); }
   const B = Object.assign(body3(ball, 0.17, 1), { goals: 0, wait: 0, lost: 0 }); B.p.set(-4.2, 5, -36.5);
   function moveBall(dt) {
-    const home = () => { B.wait = B.lost = 0; B.p.set(-4.2, 5, -36.5); B.v.set(0, 0, 0); B.spin = 0; };
+    const home = () => { B.wait = B.lost = 0; B.p.set(G.ch === 8 ? 0 : -4.2, 5, G.ch === 8 ? -33.6 : -36.5); B.v.set(0, 0, 0); B.spin = 0; }; // chapter four has a supper cloth there
     if (B.wait > 0 && (B.wait -= dt) <= 0) home();
     if (!B.wait && G.state !== 'street' && B.p.y - P.pos.y < 0.9 && nudge(B, 0.5, 1, 0.62)) { sound.kick(); once('ball', 'Somebody chalked a goal on the far wall.', 4); }
     const nx = B.p.x + B.v.x * dt, nz = B.p.z + B.v.z * dt;
@@ -155,7 +155,7 @@ export function makePlay({ scene, G, P, hint, once, sound, $, progress, save, mo
   const TOYS = [
     { at: () => cat.visible && !C.friend && C.pos.distanceTo(P.pos) < 1.7, label: 'Pet the cat', go() { C.friend = progress.cat = true; C.rest = 0; save(); sound.purr(); trail.length = 0; burst(up(0.7, C.pos), '#ff8cc0', 14, 1.3); hint('She has decided you are hers. She will come along.', 5); } },
     { at: () => at(1.7, 0, 0.4, 1.5) && !P.boost, label: 'Take a warm naan', go() { P.boost = 20; sound.tone(6); burst(up(1.2), '#e7b262', 14, 1.6); hint('Still hot from the tandoor. You feel quicker.', 4); } },
-    { at: () => at(-1.5, 0, -8.2, 1.7), label: 'Roll a pomegranate', go() { const q = poms[nextPom++ % 5]; q.on = q.mesh.visible = true; q.life = 40; q.mesh.scale.setScalar(1); q.p.set(-0.8, 0.95, -7.2); q.v.set(R(0.4, 0.9), 1.2, R(2.6, 3.8)); q.spin = R(-0.5, 0.5); sound.kick(); } },
+    { at: () => G.ch !== 8 && at(-1.5, 0, -8.2, 1.7), label: 'Roll a pomegranate', go() { const q = poms[nextPom++ % 5]; q.on = q.mesh.visible = true; q.life = 40; q.mesh.scale.setScalar(1); q.p.set(-0.8, 0.95, -7.2); q.v.set(R(0.4, 0.9), 1.2, R(2.6, 3.8)); q.spin = R(-0.5, 0.5); sound.kick(); } },
     { at: () => at(1.2, 0, 6.2, 1.5) || at(1.4, 0, -16.6, 1.2), label: 'Knock on the door', go() { sound.knock(); knocks++; stats.knocks++; hint(G.final ? '“Coming, coming! Oh, it is you. Salaam!”' : ['Nobody answers. But somebody giggled.', 'Small footsteps, running away.', 'You hear a kettle. Then nothing.'][knocks % 3], 4); } },
     { at: () => G.ch !== 2 && at(-3.4, 5, -32.1, 1.4), label: 'Splash some water', go() { sound.splash(); burst(v3(-3.4, 5.7, -31.5), '#9fe6f5', 22, 2.2); } },
     { at: () => at(-5.2, 9.5, -68.6, 3), label: 'Splash the pool', go() { sound.splash(); for (let k = 0; k < 3; k++) { const x = -5.2 + R(-0.9, 0.9), z = -68.6 + R(-0.9, 0.9); G.ripple?.(x, z); burst(v3(x, 9.9, z), '#9fe6f5', 12, 2.8); } } },
@@ -172,7 +172,7 @@ export function makePlay({ scene, G, P, hint, once, sound, $, progress, save, mo
       m.g.position.y = m.y + Math.sin(t * 2.2 + m.i) * 0.06; m.g.rotation.y = t * 1.5 + m.i;
       if (moving() && Math.hypot(m.g.position.x - P.pos.x, m.g.position.z - P.pos.z) < 0.85 && Math.abs(m.g.position.y - (P.pos.y + P.hop + 0.9)) < 0.9) collect(m);
     }
-    moveCat(dt, t); moveBall(dt); for (const q of poms) if (q.on) { if (G.state !== 'street' && P.speed > 1 && nudge(q, 0.42, 0.7, 0.25)) sound.thud(0.4); roll(q, dt); if ((q.life -= dt) < 1) q.mesh.scale.setScalar(Math.max(0.01, q.life)); if (q.life <= 0) q.on = q.mesh.visible = false; } collide(); movePigeons(dt, t);
+    moveCat(dt, t); moveBall(dt); for (const q of poms) if (q.on) { if (G.state !== 'street' && P.speed > (G.ch === 8 ? 3.6 : 1) && nudge(q, 0.42, 0.7, 0.25)) sound.thud(0.4); roll(q, dt); if ((q.life -= dt) < 1) q.mesh.scale.setScalar(Math.max(0.01, q.life)); if (q.life <= 0) q.on = q.mesh.visible = false; } collide(); movePigeons(dt, t);
     for (let i = 0; i < N; i++) if (sp.life[i] > 0) { const k = i * 3; sp.life[i] -= dt; sp.v[i].y -= 4 * dt; if (sp.life[i] <= 0) sp.p[k + 1] = -999; else { sp.p[k] += sp.v[i].x * dt; sp.p[k + 1] += sp.v[i].y * dt; sp.p[k + 2] += sp.v[i].z * dt; } }
     sg.attributes.position.needsUpdate = true;
     const flies = G.ch === 3 && !G.final, [c, size] = AIR[G.final ? 1 : G.ch], h = flies ? 3.4 : 9; airMat.color.set(c); airMat.size = size; airMat.map = flies ? glowTex() : petal; airMat.blending = flies ? THREE.AdditiveBlending : THREE.NormalBlending;

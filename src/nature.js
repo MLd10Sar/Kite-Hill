@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { SUN, time, feet, floorAt, canvasTex, toon } from './world.js';
+import { SUN, time, feet, floorAt, canStand, canvasTex, toon } from './world.js';
+import { ink } from './people.js';
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = (a, b) => a + Math.random() * (b - a);
 /** The same gust the grass and trees feel, for things moved by code. */
 export const gust = (x, z, t) => THREE.MathUtils.smoothstep(Math.sin(x * 0.11 + z * 0.07 - t * 0.8) * 0.6 + Math.sin(z * 0.05 + t * 0.31) * 0.4, 0.35, 1);
 
 /** Things on the hill that answer when you touch them: fallen leaves, the garden pool and the grass. */
-export function makeNature({ scene, world, P, G, T }) {
+export function makeNature({ scene, world, P, G, T, sound }) {
   /* ---------- leaves that blow about and scatter as you run through ---------- */
   const N = 170, leaf = canvasTex(64, 64, g => { g.fillStyle = '#fff'; g.translate(32, 32); g.beginPath(); g.moveTo(0, -28); g.bezierCurveTo(24, -14, 20, 14, 0, 28); g.bezierCurveTo(-20, 14, -24, -14, 0, -28); g.fill(); g.strokeStyle = '#c9b48a'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -24); g.lineTo(0, 30); g.stroke(); });
   const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.13, 0.17), toon({ map: leaf, alphaTest: 0.5, side: THREE.DoubleSide }, { flatNormals: true, paint: 0.05, rim: -0.3 }), N), o = new THREE.Object3D(), c = new THREE.Color(); mesh.frustumCulled = false; mesh.receiveShadow = true; scene.add(mesh);
@@ -40,10 +41,29 @@ export function makeNature({ scene, world, P, G, T }) {
         gl_FragColor=vec4(min(mix(bed,sky*.8,f*.8)+glow*(pow(s,120.)*.7+pow(s,14.)*.05),1.),1.); }` })); pool.rotation.x = -Math.PI / 2; pool.position.set(-5.2, 9.69, -68.6); scene.add(pool);
   const ripple = (x, z) => { drops[at = (at + 1) % 6].set(x, z, time.value); }; G.ripple = ripple;
 
+  /* ---------- hens in the lane: they peck about, and run from anybody in a hurry ---------- */
+  const BALL = new THREE.SphereGeometry(1, 12, 9), CONE = new THREE.ConeGeometry(1, 1, 6), hens = ['#fbf3e4', '#b5602f', '#3f3a44', '#c98a4a', '#fbf3e4'].map((c, i) => {
+    const g = new THREE.Group(), neck = new THREE.Group(), bit = (geo, col, on, x, y, z, sx, sy, sz, rx = 0, line = true) => { const m = new THREE.Mesh(geo, toon({ color: col }, { paint: 0.06, rim: 0.6 })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.x = rx; m.castShadow = line; if (line) m.add(new THREE.Mesh(geo, ink)); on.add(m); return m; };
+    bit(BALL, c, g, 0, 0.19, 0, 0.095, 0.095, 0.135); bit(CONE, c, g, 0, 0.27, -0.14, 0.06, 0.17, 0.05, -0.7); neck.position.set(0, 0.24, 0.09); g.add(neck); bit(BALL, c, neck, 0, 0.09, 0.02, 0.045, 0.09, 0.045); bit(CONE, '#e9a43a', neck, 0, 0.13, 0.08, 0.016, 0.05, 0.016, 1.57, false); bit(BALL, '#d23b30', neck, 0, 0.185, 0.02, 0.012, 0.032, 0.036, 0, false);
+    const legs = [-1, 1].map(s => bit(BALL, '#e9a43a', g, s * 0.04, 0.05, 0, 0.012, 0.06, 0.012, 0, false)); scene.add(g); return { g, neck, legs, x: [0.9, -1.2, 1.1, 0.2, -0.6][i], z: [1.6, 4.4, -2.6, 6, -12.4][i], yaw: i * 2, v: 0, wait: i * 0.7, run: 0, ph: i };
+  }); let cluck = 0;
+  function moveHens(dt, t) {
+    const out = !(G.ch === 2 || G.ch === 3 && !G.final || G.ch === 4 || G.ch === 6), seen = out && P.pos.z > -34; cluck -= dt;
+    for (const h of hens) {
+      h.g.visible = seen; if (!seen) continue; const dx = h.x - P.pos.x, dz = h.z - P.pos.z, d = Math.hypot(dx, dz);
+      if (d < 0.6 + P.speed * 0.24 && P.speed > 1 && P.pos.y < 1.5) { if (h.run <= 0 && cluck < 0) { sound.cluck(); cluck = 0.5; } if (h.run <= 0) T.burst(v3(h.x, 0.3, h.z), '#fff6e2', 4, 1); h.run = 0.9; h.yaw = Math.atan2(dx, dz) + R(-0.5, 0.5); }
+      h.run -= dt; if ((h.wait -= dt) < 0) { h.wait = R(1.2, 3.6); h.go = Math.random() < 0.5; h.yaw += R(-1.6, 1.6); }
+      const v = h.run > 0 ? 3.4 : h.go ? 0.35 : 0, nx = h.x + Math.sin(h.yaw) * v * dt, nz = h.z + Math.cos(h.yaw) * v * dt; if (v && nz > -16.5 && canStand(nx, nz, 0)) { h.x = nx; h.z = nz; } else if (v) h.yaw += 1.9;
+      h.ph += dt * (h.run > 0 ? 26 : 9) * (v ? 1 : 0); const turn = h.yaw - h.g.rotation.y; h.g.position.set(h.x, h.run > 0 ? Math.abs(Math.sin(h.ph)) * 0.06 : 0, h.z); h.g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12);
+      h.neck.rotation.x = v ? Math.sin(h.ph) * 0.25 : Math.max(0, Math.sin(t * 2.3 + h.z)) ** 3 * 2.1; h.legs.forEach((l, i) => { l.position.z = v ? Math.sin(h.ph + i * 3.14) * 0.05 : 0; });
+    }
+  }
+
   function update(dt, t) {
+    moveHens(dt, t);
     if ((drip -= dt) < 0) { drip = R(1.6, 4); ripple(-5.2 + R(-1.1, 1.1), -68.6 + R(-1.1, 1.1)); } // a petal lands
     if (P.pos.distanceTo(pool.position) < 24 || P.pos.z > -46) moveLeaves(dt, t);
     feet.value[0].set(P.pos.x, P.pos.y, P.pos.z, P.hop > 0.3 ? 0 : 1); feet.value[1].set(T.ball.p.x, T.ball.p.y, T.ball.p.z, 0.8);
   }
-  return { update, leaves, ripple, drops, pool };
+  return { update, hens, leaves, ripple, drops, pool };
 }

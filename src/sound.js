@@ -50,6 +50,10 @@ export const knock = () => { for (let k = 0; k < 3; k++) slide(210, 120, 0.07, 0
 export const thud = v => slide(190, 80, 0.09, Math.min(0.3, v * 0.35));
 export const clink = v => { const k = Math.min(1, v / 3); slide(2900 + Math.random() * 500, 2300, 0.05, 0.05 + k * 0.16, 'triangle'); slide(5200, 4100, 0.03, 0.03 + k * 0.05); }, clack = v => { slide(420 + Math.random() * 90, 190, 0.06, 0.1 + v * 0.3, 'triangle'); hiss(1500, 0.05, 0.12 + v * 0.35); };
 export const tick = h => { for (const w of [0, 0.16]) { slide(500 + h * 1700, 420 + h * 1500, 0.05 + h * 0.05, 0.28, 'triangle', w); } }, crack = () => { hiss(2600, 0.05, 0.7); hiss(1700, 0.09, 0.4, 0.05); slide(700, 240, 0.07, 0.2, 'triangle'); }, whoosh = () => hiss(700, 0.28, 0.25);
+/** People speak in short plucked syllables; pitch is theirs alone. */
+export const voice = p => { if (ctx) pluck(170 * p * (1 + Math.random() * 0.22), ctx.currentTime, 0.1); };
+export const giggle = v => { for (let k = 0; k < 5; k++) slide(760 + Math.random() * 260, 620, 0.07, 0.09 * v, 'triangle', k * 0.095); };
+export const cluck = () => { for (let k = 0; k < 3; k++) slide(560 + Math.random() * 120, 330, 0.06, 0.05, 'sawtooth', k * 0.1 + Math.random() * 0.04); };
 export const shutter = () => { hiss(3200, 0.07, 0.5); hiss(1600, 0.1, 0.3, 0.08); };
 export const sparkle = () => { if (ctx) [0, 4, 7, 11].forEach((k, i) => pluck(note(k + 14), ctx.currentTime + i * 0.07, 0.2)); };
 

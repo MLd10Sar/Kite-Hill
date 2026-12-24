@@ -52,7 +52,7 @@ G.mode=m; k.reset(5); n=0; while(G.state==='run'&&n++<30*200){ const c=S.cur; if
 ok(k.progress.daily===m.day,'daily done is saved '+k.progress.daily);
 // stickers and journal
 k.progress.fest=5; run(1); ok(['fest1','champion','trophy','daily'].every(i=>k.X.owned.has(i)),'festival stickers awarded');
-k.X.openJournal(true); ok($('stickers').children.length===18&&$('stickers2').children.length===10&&$('kiteGallery').children.length===18,'journal: 18 + 10 stickers, 18 kites'); k.X.openJournal(false);
+k.X.openJournal(true); ok($('stickers').children.length===18&&$('stickers2').children.length===12&&$('kiteGallery').children.length===18,'journal: 18 + 12 stickers, 18 kites'); k.X.openJournal(false);
 // the save on disk
 const saved=JSON.parse(localStorage.getItem('kite-hill')); ok(saved.v===2&&saved.fest===5&&Array.isArray(saved.trophies)&&saved.daily===m.day,'save on disk is version 2');
 // lantern flight

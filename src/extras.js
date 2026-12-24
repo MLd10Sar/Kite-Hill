@@ -17,6 +17,7 @@ const STICKERS = [
   ['lantern', 'Lamplighter', 'Light 12 roofs in one lantern flight', '#e07b24', 'lantern'], ['valley', 'The whole valley', 'Light all 30 roofs in one flight', '#2b2f6b', 'lantern'],
   ['names', 'Every light has a name', 'Meet all 30 neighbours on lantern flights', '#2f6fb5', 'door'],
   ['tushla', 'Full pockets', 'Win a game of tushla bazi', '#1f9a98', 'marbles'], ['sang', 'Good arm', 'Win a game of sangirag', '#8d6a4a', 'ball'], ['tokhm', 'Hard shell', 'Win three eggs in tokhm jangi', '#c8402f', 'egg'],
+  ['supper', 'Eleven places', 'Finish chapter 4', '#b3202f', 'naan'], ['quick', 'Quicker than Zarif', 'Catch Zarif before he reaches the food', '#3d6b2a', 'dash'],
 ];
 const FIRST = 18; // the original journal page
 const L = (g, a, b, c, d) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); }, O = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
@@ -55,7 +56,7 @@ function badge(icon, color, locked) {
 }
 
 /** Stickers, butterflies, photo mode and the kite painter. */
-export function makeExtras({ Fly, Run, scene, camera, renderer, draw, G, P, cam, once, hint, sound, $, progress, save, T, C, MOVING, touch }) {
+export function makeExtras({ Folk, Fly, Run, scene, camera, renderer, draw, G, P, cam, once, hint, sound, $, progress, save, T, C, MOVING, touch }) {
   /* ---------- stickers ---------- */
   const owned = new Set(progress.stickers.filter(id => STICKERS.some(s => s[0] === id))), art = {}, queue = [];
   for (const [id, , , color, icon] of STICKERS) art[id] = [badge(icon, color), badge(icon, color, true)];
@@ -65,6 +66,7 @@ export function makeExtras({ Fly, Run, scene, camera, renderer, draw, G, P, cam,
     cat: () => T.cat.friend, goal: () => T.ball.goals >= 1, hattrick: () => T.ball.goals >= 3, marble12: () => T.got.size >= 12, marble24: () => T.got.size >= 24,
     pigeons: () => T.stats.pigeons, naan: () => P.boost > 0, knock: () => T.stats.knocks >= 3, fly1: () => progress.flutters >= 1, fly5: () => progress.flutters >= 5,
     fest1: () => progress.fest >= 1, champion: () => progress.fest >= 5, trophy: () => progress.trophies.length > 0, daily: () => !!progress.daily, lantern: () => progress.glow >= 12 || (G.state === 'glide' && Fly().S.lit >= 12), valley: () => progress.glow >= 30, names: () => progress.names.length >= 30, tushla: () => progress.games[0] > 0, sang: () => progress.games[1] > 0, tokhm: () => progress.games[2] > 0,
+    supper: () => G.state === 'end' && G.ch === 8, quick: () => G.ch === 8 && Folk().S.caught,
     photo: () => photos > 0, runner: () => progress.runCaught >= 5, runking: () => Run.state.perfect, painter: () => progress.useArt, battle: () => G.state === 'duel' && C.duel.cuts >= 10,
   };
   function stickers(dt) {
@@ -148,7 +150,7 @@ export function makeExtras({ Fly, Run, scene, camera, renderer, draw, G, P, cam,
     camera.position.copy(look).addScaledVector(dir, photo.dist); camera.lookAt(look); camera.updateMatrixWorld();
   }
   const place = () => P.pos.y > 11 ? 'the rooftop' : P.pos.z < -60 && P.pos.y > 9 ? 'the garden' : P.pos.z < -42 ? 'the alley' : P.pos.y > 4.5 ? 'the terrace' : P.pos.z < -18 ? 'the steps' : 'the lane';
-  const when = () => G.final ? 'the next afternoon' : ['afternoon', 'evening', 'night', 'evening', 'afternoon', 'dusk', 'afternoon'][G.ch - 1];
+  const when = () => G.final ? 'the next afternoon' : ['afternoon', 'evening', 'night', 'evening', 'afternoon', 'dusk', 'afternoon', 'the day of the supper'][G.ch - 1];
   function shoot() {
     frame(); draw(); // the WebGL picture can only be read in the same task as the render
     const src = renderer.domElement, W = 760, ih = Math.round((W * src.height) / src.width), pad = 30, cv = document.createElement('canvas'); cv.width = W + pad * 2; cv.height = ih + pad + 112;

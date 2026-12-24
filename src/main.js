@@ -11,6 +11,7 @@ import * as sound from './sound.js';
 import { makeLight } from './light.js';
 import { makeStreet } from './street.js';
 import { makeNature } from './nature.js';
+import { makeFolk, GUESTS } from './folk.js';
 
 const $ = id => document.getElementById(id), { damp, lerp, clamp } = THREE.MathUtils;
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -95,7 +96,7 @@ const ray = makeString('#fff6d8', 0.8); ray.visible = false; let rayT = 0, rayKi
 /* ---------- state ---------- */
 // chapter 1: walk -> reel (can cancel and retry) -> gift -> home -> end
 // chapter 2: hunt <-> task, make -> end. chapter 3: lamps -> fly -> bloom -> home (final) -> end
-const MOVING = ['walk', 'home', 'hunt', 'lamps', 'run'], ON_ROOF = ['reel', 'gift', 'fly', 'bloom', 'duel'];
+const MOVING = ['walk', 'home', 'hunt', 'lamps', 'run', 'supper'], ON_ROOF = ['reel', 'gift', 'fly', 'bloom', 'duel'];
 const G = { mode: null, ch: 1, final: false, parts: [], state: 'title', t: 0, found: false, reel: 0, cycle: 0, pulling: false, boyS: 0, boySpeed: 0, doorOpen: 0, gift: 0, gave: false, target: null, seen: {}, hintT: 0 };
 const P = { hop: 0, vh: 0, boost: 0, pos: v3(0, 0, 6.4), yaw: Math.PI, speed: 0, vx: 0, vz: 0, stride: 0 };
 const cam = { yaw: 0, pitch: 0.05, idle: 9, pos: v3(0, 1.8, 11), look: v3(0, 1.4, 0), dist: 4.6, blend: 0 };
@@ -112,14 +113,15 @@ function mood(name) {
   kites.forEach(k => { k.mesh.visible = name !== 'night'; k.mesh.material.color.set(moodNow.kite); strings[k.i].visible = name !== 'night'; });
 }
 export function reset(n = G.ch, final = false) {
-  Street.leave();
+  Street.leave(); Folk.leave();
   Object.assign(G, { ch: n, final, state: 'walk', linger: 0, earned: [], slow: 0, punch: 0, found: false, reel: 0, cycle: 0, boyS: 0, boySpeed: 0, doorOpen: 0, gift: 0, gave: false, target: null, seen: {} });
   P.pos.set(0, 0, 6.4); P.yaw = Math.PI; P.speed = P.vx = P.vz = 0; cam.yaw = 0; cam.pitch = 0.05; cam.blend = 0; cam.idle = 9;
   blue.near = grip = 0; boy.root.visible = true; boy.root.position.copy(ROOF); boy.root.rotation.y = ROOF_YAW; world.sandals.visible = true; roofShadow.visible = false; ray.visible = false;
   $('back').hidden = $('meter').hidden = $('end').hidden = true; $('end').style.opacity = 0; useHeld = useTap = false; keys.clear();
-  mood(final ? 'day' : n === 4 && C.FEST[G.mode?.fest] ? C.FEST[G.mode.fest].mood : ['day', 'dusk', 'night', 'dusk', 'day', 'dusk', 'day'][n - 1]); P.hop = P.vh = P.boost = 0; C.reset(n, final);
+  mood(final ? 'day' : n === 4 && C.FEST[G.mode?.fest] ? C.FEST[G.mode.fest].mood : ['day', 'dusk', 'night', 'dusk', 'day', 'dusk', 'day', 'day'][n - 1]); P.hop = P.vh = P.boost = 0; C.reset(n, final);
   if (n === 5) Run.start();
   if (n === 7) Street.start();
+  if (n === 8) Folk.start();
   if (n === 6) Fly.start(); else Fly?.rest();
   if (n === 4 || n === 6) kites.forEach(k => { k.mesh.visible = strings[k.i].visible = false; });
   if (final) { Object.assign(G, { state: 'home', gave: true, found: true }); G.linger = 4; P.pos.set(9.6, 12, -58.3); P.yaw = -Math.PI / 2; cam.yaw = Math.PI / 2; boy.root.visible = false; hint('The next afternoon. He is waiting for you.', 7); }
@@ -128,9 +130,9 @@ export function reset(n = G.ch, final = false) {
 }
 const goal = text => { const s = document.createElement('span'); s.textContent = text; $('goal').replaceChildren(s); $('goal').hidden = !text; }; // chapter one's single line of direction
 // Save version 2 adds fest, trophies and daily. A version 1 save has none of them and gets their defaults; nothing it had is dropped.
-const progress = { v: 2, ch: 1, marbles: [], cat: false, best: 0, stickers: [], flutters: 0, art: '', useArt: false, fest: 0, trophies: [], daily: '', glow: 0, names: [], games: [0, 0, 0] };
+const progress = { v: 2, ch: 1, marbles: [], cat: false, best: 0, stickers: [], flutters: 0, art: '', useArt: false, fest: 0, trophies: [], daily: '', glow: 0, names: [], games: [0, 0, 0], guests: [], said: [false, false] };
 try { const old = JSON.parse(localStorage.getItem('kite-hill') || '{}'); if (old && typeof old === 'object' && !Array.isArray(old)) Object.assign(progress, old); } catch { /* private mode or a damaged save: play without it */ }
-const save = () => { try { localStorage.setItem('kite-hill', JSON.stringify({ ch: progress.ch, paper: C.design.paper, mark: C.design.mark, marbles: progress.marbles, cat: progress.cat, best: progress.best, runBest: progress.runBest, runCaught: progress.runCaught, stickers: progress.stickers, flutters: progress.flutters, art: progress.art, useArt: progress.useArt, v: 2, fest: progress.fest, trophies: progress.trophies, daily: progress.daily, glow: progress.glow, names: progress.names, games: progress.games })); } catch { /* as above */ } };
+const save = () => { try { localStorage.setItem('kite-hill', JSON.stringify({ ch: progress.ch, paper: C.design.paper, mark: C.design.mark, marbles: progress.marbles, cat: progress.cat, best: progress.best, runBest: progress.runBest, runCaught: progress.runCaught, stickers: progress.stickers, flutters: progress.flutters, art: progress.art, useArt: progress.useArt, v: 2, fest: progress.fest, trophies: progress.trophies, daily: progress.daily, glow: progress.glow, names: progress.names, games: progress.games, guests: progress.guests, said: progress.said })); } catch { /* as above */ } };
 const fade = fn => { if (TEST) return fn(); $('fade').style.opacity = 1; setTimeout(() => { fn(); $('fade').style.opacity = 0; }, 800); };
 
 /* ---------- input ---------- */
@@ -170,7 +172,9 @@ if (touch) {
   for (const n of ['pointerup', 'pointercancel']) s.addEventListener(n, () => { stick.x = stick.y = 0; knob.style.transform = ''; });
 }
 const begin = (n, mode = null) => { G.mode = mode; $('fest').hidden = true; sound.start(); $('title').style.opacity = 0; setTimeout(() => { $('title').hidden = true; }, 700); $('hud').hidden = false; $('c').focus(); reset(n); };
-$('go').addEventListener('click', () => begin(progress.ch));
+const nextUp = () => progress.stickers.includes('kite3') && !progress.stickers.includes('supper') ? 8 : progress.ch; // the story carries on into chapter four
+$('go').addEventListener('click', () => begin(nextUp()));
+$('onward').addEventListener('click', () => fade(() => { G.mode = null; reset(8); $('c').focus(); }));
 document.querySelectorAll('[data-ch]').forEach(b => b.addEventListener('click', () => begin(+b.dataset.ch)));
 $('again').addEventListener('click', () => fade(() => {
   const m = G.mode || {};
@@ -196,12 +200,12 @@ function dailyBattleEnd(score) {
 const today = () => dailyFor(new Date());
 /** The title grows with the story: a new player sees only Start walking; chapters and modes appear as they are reached. */
 function showTitle() {
-  const has = id => progress.stickers.includes(id), reached = has('kite3') ? 3 : Math.max(progress.ch, has('kite2') ? 3 : has('kite1') ? 2 : 1);
+  const has = id => progress.stickers.includes(id), reached = has('kite3') ? 4 : Math.max(progress.ch, has('kite2') ? 3 : has('kite1') ? 2 : 1);
   const modes = has('kite2') || has('kite3') || progress.best > 0 || progress.runBest > 0 || progress.fest > 0, names = [...document.querySelectorAll('#chapters button')].map(b => b.textContent);
   document.querySelectorAll('#chapters button').forEach((b, i) => { b.hidden = i >= reached; });
   $('chapters').hidden = reached === 1 && !modes; $('modes').hidden = $('daily').hidden = !modes;
   const nu = document.querySelector('[data-ch="6"]'); nu.textContent = 'Lantern flight'; if (progress.names.length < 30) { const em = document.createElement('em'); em.textContent = progress.names.length ? `${progress.names.length} of 30 met` : 'new'; nu.append(em); }
-  $('go').textContent = progress.ch > 1 ? `Continue: ${names[progress.ch - 1]}` : 'Start walking'; showDaily();
+  const up = nextUp(); $('go').textContent = up === 8 ? `Continue: ${names[3]}` : up > 1 ? `Continue: ${names[up - 1]}` : 'Start walking'; showDaily();
 }
 /** Back to the title from anywhere in the game. */
 function toMenu() {
@@ -242,7 +246,7 @@ function choose(k) {
   G.found = true; ray.visible = false; goal('Follow its string'); sound.chime(); hint('The blue kite has no shadow. Follow its string.', 7);
 }
 function letGo() {
-  C.leave(); Street.leave();
+  C.leave(); Street.leave(); Folk.letGo();
   if (G.state !== 'reel') return;
   G.state = 'walk'; $('meter').hidden = $('back').hidden = true; useHeld = false; hint('You let go. The string is still there.', 4);
 }
@@ -252,6 +256,7 @@ function mystery(dt) {
   const near = P.pos.distanceTo(ROOF) < 2.1;
   G.target = null; let label = null;
   if (G.state === 'street') { action(Street.play(dt, G.t)); useTap = false; return; }
+  if (G.ch === 8) { action(Folk.play(dt) || T.prompt(input)); useTap = false; return; }
   if (G.ch === 7) { const l = Street.prompt(); action(G.state === 'street' ? null : l || T.prompt(input)); useTap = false; return; }
   if (G.ch > 1 && !G.final) { action(G.ch === 6 ? Fly.label() : C.update(dt, G.t) || T.prompt(input)); Fly.update(dt, G.t); useTap = false; return; }
   if (G.state === 'walk') {
@@ -289,8 +294,8 @@ const ENDINGS = [
   ['Everybody', 'is home.', 'They were never really gone. Somebody just had to look.', 'Walk it again'],
 ];
 function finish(n, custom) {
-  const [a, b, text, next] = custom || ENDINGS[n - 1]; $('end1').textContent = a; $('end2').textContent = b; $('endText').textContent = text; $('again').textContent = next; $('credit').hidden = n < 3; if (n < 4) progress.ch = n % 3 + 1; save();
-  G.state = 'end'; $('won').replaceChildren(); $('goal').hidden = true; sound.chime(); $('end').hidden = false; requestAnimationFrame(() => { $('end').style.opacity = 1; $('again').focus(); }); $('hint').style.opacity = 0; }
+  const [a, b, text, next] = custom || ENDINGS[n - 1]; $('end1').textContent = a; $('end2').textContent = b; $('endText').textContent = text; $('again').textContent = next; $('credit').hidden = n < 3; $('onward').hidden = !(n === 3 && G.final); if (n < 4) progress.ch = n % 3 + 1; save();
+  G.state = 'end'; $('won').replaceChildren(); $('goal').hidden = true; sound.chime(); $('end').hidden = false; requestAnimationFrame(() => { $('end').style.opacity = 1; $($('onward').hidden ? 'again' : 'onward').focus(); }); $('hint').style.opacity = 0; }
 
 /* the boy's run home */
 const legs = HOME.slice(1).map((p, i) => p.distanceTo(HOME[i])), pathLen = legs.reduce((a, b) => a + b);
@@ -378,7 +383,7 @@ function movePlayer(dt) {
   if (cam.idle > 1.6 && P.speed > 1 && y > 0.2) { let d = P.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * Math.min(1, dt * 1.5); cam.pitch = damp(cam.pitch, 0.05, 0.8, dt); }
 }
 const REEL = [[[14.6, 16.4, -53.3], [1.6, 12.7, -58.4]], [[15.6, 17.2, -53.3], [1.6, 12.7, -58.4]]], SKYSHOT = [[[13.8, 14.3, -56.6], [-7, 18.6, -58.4]], [[13.8, 14.8, -57.6], [-7, 17.6, -58.4]]], SHOP = [[[-2.1, 1.75, -12.6], [2.4, 1.6, -13.8]], [[-2.1, 1.75, -13.4], [2.4, 1.1, -13.7]]];
-const SHOTS = { reel: REEL, gift: REEL, fly: SKYSHOT, bloom: SKYSHOT, duel: SKYSHOT, make: SHOP, get street() { return Street.shot; } };
+const SHOTS = { reel: REEL, gift: REEL, fly: SKYSHOT, bloom: SKYSHOT, duel: SKYSHOT, make: SHOP, get street() { return Street.shot; }, get talk() { return Folk.shot; }, get bake() { return Folk.shot; }, get feast() { return Folk.shot; }, get end() { return G.ch === 8 ? Folk.shot : null; } };
 const rayc = new THREE.Ray(), want = v3(), look = v3(), dir = v3(), hit = v3();
 function moveCamera(dt) {
   const portrait = camera.aspect < 1, shot = SHOTS[G.state]; if (shot) cam.shot = shot[portrait ? 1 : 0]; const cinema = !!shot; cam.blend = damp(cam.blend, cinema ? 1 : 0, 2.6, dt);
@@ -412,13 +417,13 @@ let turned = Math.PI, lean = 0, squash = 0, wasUp = false;
 export function step(dt) {
   G.t += dt; const t = (time.value = G.t);
   if (G.state !== 'title') { mystery(dt); movePlayer(dt); }
-  T.update(dt, t); Street.update(dt, t); Nature.update(dt, t); X.update(dt, t); Run.update(dt, t); hero.root.position.copy(P.pos); hero.root.position.y += P.hop;
+  T.update(dt, t); Street.update(dt, t); Folk.update(dt, t); Nature.update(dt, t); X.update(dt, t); Run.update(dt, t); hero.root.position.copy(P.pos); hero.root.position.y += P.hop;
   const stand = ON_ROOF.includes(G.state);
   if (stand) { // stand beside him, hands on the same string
     P.pos.x = damp(P.pos.x, 7.75, 5, dt); P.pos.z = damp(P.pos.z, -58.2, 5, dt); P.yaw = damp(P.yaw, Math.round((P.yaw - ROOF_YAW) / (2 * Math.PI)) * 2 * Math.PI + ROOF_YAW, 6, dt);
   }
   hero.root.rotation.y = P.yaw; { const d = Math.atan2(Math.sin(P.yaw - turned), Math.cos(P.yaw - turned)) / dt; turned = P.yaw; lean = damp(lean, clamp(-d * P.speed * 0.016, -0.16, 0.16), 8, dt); hero.root.rotation.z = lean; const air = P.hop > 0; if (wasUp && !air) squash = 1; wasUp = air; squash = Math.max(0, squash - dt * 5); hero.root.scale.set(1 + squash * 0.07, 1 - squash * 0.12 + (air ? clamp(P.vh, 0, 4) * 0.012 : 0), 1 + squash * 0.07); } // she leans into turns, stretches on the way up and gives on landing
-  hero.animate(dt, t, { speed: G.state === 'title' ? 0 : P.speed * (stand ? 0 : 1), holding: G.state === 'glide' || G.state === 'reel' || G.state === 'fly' || G.state === 'bloom' || G.state === 'duel' || (G.state === 'task' && useHeld), pull: useHeld ? 1 : 0 });
+  hero.animate(dt, t, { speed: G.state === 'title' ? 0 : P.speed * (stand ? 0 : 1), sit: G.ch === 8 && (G.state === 'feast' || G.state === 'end') ? 2 : 0, smile: G.ch === 8 && G.state === 'end', holding: Folk.carry || G.state === 'glide' || G.state === 'reel' || G.state === 'fly' || G.state === 'bloom' || G.state === 'duel' || (G.state === 'task' && useHeld), pull: useHeld ? 1 : 0 });
   if (G.ch === 1 || G.final) updateBoy(dt, t);
   C.people(dt, t);
   G.punch = Math.max(0, G.punch - dt * 1.6);
@@ -442,7 +447,7 @@ function loop(now) {
   // drop resolution if the machine cannot hold about 40 fps
   if (raw < 0.2) { slow += raw; if (++frames === 90) { if (slow / 90 > 0.025 && dpr <= 1 && Light.on) Light.on = false; else if (slow / 90 > 0.025 && dpr > 0.75) { dpr = Math.max(0.75, dpr - 0.25); renderer.setPixelRatio(dpr); resize(); } slow = frames = 0; } }
 }
-const input = { keys, stick, get tap() { return useTap; }, get held() { return useHeld; }, clear() { useTap = useHeld = false; } };
+const input = { keys, stick, get tap() { return useTap; }, poke() { useTap = true; }, get held() { return useHeld; }, clear() { useTap = useHeld = false; } };
 for (const k of ['runBest', 'runCaught']) if (!(Number.isInteger(progress[k]) && progress[k] >= 0)) progress[k] = 0;
 if (!Array.isArray(progress.stickers)) progress.stickers = []; if (!(Number.isInteger(progress.flutters) && progress.flutters >= 0)) progress.flutters = 0;
 if (typeof progress.art !== 'string' || !progress.art.startsWith('data:image/png;base64,')) progress.art = ''; progress.useArt = progress.useArt === true && !!progress.art;
@@ -453,6 +458,8 @@ progress.trophies = Array.isArray(progress.trophies) ? [...new Set(progress.trop
 if (typeof progress.daily !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(progress.daily)) progress.daily = ''; progress.v = 2;
 if (!(Number.isInteger(progress.glow) && progress.glow >= 0 && progress.glow <= 30)) progress.glow = 0;
 progress.games = [0, 1, 2].map(i => Number.isInteger(progress.games?.[i]) && progress.games[i] >= 0 ? progress.games[i] : 0);
+progress.said = [0, 1].map(i => progress.said?.[i] === true);
+progress.guests = Array.isArray(progress.guests) ? [...new Set(progress.guests.filter(id => GUESTS.includes(id)))] : [];
 progress.names = Array.isArray(progress.names) ? [...new Set(progress.names.filter(i => Number.isInteger(i) && i >= 0 && i < 30))] : [];
 const T = makePlay({ scene, G, P, hint, once, sound, $, progress, save: () => save(), moving: () => MOVING.includes(G.state) });
 const grip2 = v3(), C = makeChapters({
@@ -466,9 +473,10 @@ showTitle();
 const Run = makeRunning({ scene, camera, G, P, hint, sound, $, T, progress, save: () => save(), finish, FEST: C.FEST, seeded });
 const Roof = makeRooftop({ scene, progress, FEST: C.FEST });
 const Fly = makeGlide({ scene, camera, G, P, C, T, input, hint, sound, $, progress, save: () => save(), finish, world, makeString, setMood, touch, ROOF, calm });
-const Street = makeStreet({ scene, G, P, T, hero, input, hint, sound, $, progress, save: () => save(), camera, makeString }), Nature = makeNature({ scene, world, P, G, T });
-const X = makeExtras({ Fly: () => Fly, Run, scene, camera, renderer, draw, G, P, cam, once, hint, sound, $, progress, save: () => save(), T, C, MOVING, touch });
+const Street = makeStreet({ scene, G, P, T, hero, input, hint, sound, $, progress, save: () => save(), camera, makeString }), Nature = makeNature({ scene, world, P, G, T, sound });
+const Folk = makeFolk({ scene, world, G, P, T, hero, input, hint, sound, $, progress, save: () => save(), finish, setMood, camera, touch, calm });
+const X = makeExtras({ Folk: () => Folk, Fly: () => Fly, Run, scene, camera, renderer, draw, G, P, cam, once, hint, sound, $, progress, save: () => save(), T, C, MOVING, touch });
 mood('day'); C.reset(1); boy.root.position.copy(ROOF); boy.root.rotation.y = ROOF_YAW; step(0.016); draw();
 $('mono').hidden = true; $('title').hidden = false;
-if (TEST) window.kite = { hero, Street, Nature, Light, Fly, toMenu, Roof, dailyFor, openFest, save, Run, X, C, T, progress, $, finish, G, P, cam, kites, keys, step, draw, reset, groundAt, canStand, renderer, camera, world, boy, use: v => { useHeld = v; if (v) useTap = true; }, pathLen };
+if (TEST) window.kite = { Folk, hero, Street, Nature, Light, Fly, toMenu, Roof, dailyFor, openFest, save, Run, X, C, T, progress, $, finish, G, P, cam, kites, keys, step, draw, reset, groundAt, canStand, renderer, camera, world, boy, use: v => { useHeld = v; if (v) useTap = true; }, pathLen };
 else requestAnimationFrame(n => { last = n; loop(n + 16); });

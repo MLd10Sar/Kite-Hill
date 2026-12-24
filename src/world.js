@@ -79,7 +79,7 @@ const WIND = `
   float wk = (WEIGHT)*(.6+1.5*smoothstep(.35,1.,sin(wpos.x*.11+wpos.z*.07-uTime*.8)*.6+sin(wpos.z*.05+uTime*.31)*.4)); // gusts cross the hill
   transformed += vec3(sin(wp)+.4*sin(wp*2.7), .35*sin(wp*1.6+1.), cos(wp*.8)) * wk;`;
 
-export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = false, valley = windows, rim = 0, fields = false, parts = false } = {}) {
+export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = false, valley = windows, rim = 0, fields = false, parts = false, fill = 0 } = {}) {
   const m = new THREE.MeshToonMaterial({ gradientMap, ...opts });
   m.onBeforeCompile = s => {
     s.uniforms.uTime = time; s.uniforms.uNight = night; s.uniforms.uLit = lit; s.uniforms.uSun = glowOf; if (parts) s.uniforms.uFeet = feet; if (valley) { s.uniforms.uMap = { value: glowMap }; s.uniforms.uKite = lantern; }
@@ -101,6 +101,7 @@ export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = fal
       ` + s.fragmentShader.replace('#include <color_fragment>',
       `#include <color_fragment>
        float pn = n3(vW*vec3(1.1,.7,1.1)) * .6 + smoothstep(.35,.65,n3(vW*vec3(3.1,6.5,3.1)+7.))*.4;
+       ${fill ? `totalEmissiveRadiance += diffuseColor.rgb*${fill.toFixed(2)};` : ''}
        diffuseColor.rgb *= 1. + (pn-.5)*${(paint * 2).toFixed(3)};
        ${fields ? `float rv = abs(vW.x + 168. - 30.*sin(vW.z/62.) - 11.*sin(vW.z/23.)), fg = h3(vec3(floor(vW.xz/vec2(9.,15.)+n3(vW*.05)), 3.)); // small fields, greener towards the water
        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.36,.42,.13), vec3(.55,.46,.17), fg)*(.8+.3*step(.5,fract(vW.z*.55+fg*7.))), (1.-smoothstep(16.,70.,rv))*(.35+.5*step(.35,fg)));` : ''}
@@ -124,7 +125,7 @@ export function toon(opts = {}, { wind, flatNormals, paint = 0.13, windows = fal
     if (flatNormals) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>',
       'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
-  m.customProgramCacheKey = () => [wind, flatNormals, paint, windows, valley, rim, fields, parts].join();
+  m.customProgramCacheKey = () => [wind, flatNormals, paint, windows, valley, rim, fields, parts, fill].join();
   return m;
 }
 

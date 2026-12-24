@@ -26,8 +26,8 @@ export function makeChapters(c) {
 
   /* ---------- people: some neighbours exist twice, as a bare shadow and as a person ---------- */
   const LOOKS = {
-    elder: { tunic: '#ece4d2', trim: '#9a8468', cap: '#8a6a4a', beard: '#f6f2ea' }, auntie: { tunic: '#4f8f78', trim: '#e6bb58', scarf: '#f0dfba' }, girl: { tunic: '#d9648c', trim: '#7b3a78', scarf: '#f3c84c', scale: 0.72 },
-    kid: { tunic: '#5fb0c9', trim: '#2b5c86', cap: '#d9c7a0', scale: 0.8 }, baker: { tunic: '#f6efe0', trim: '#c8402f', cap: '#fbf6ea', beard: '#4a3330' }, seller: { tunic: '#8573b8', trim: '#4a3a78', cap: '#5a4438', beard: '#5b4034' },
+    elder: { tunic: '#ece4d2', trim: '#9a8468', cap: '#8a6a4a', beard: '#f6f2ea', shawl: '#7a5a48' }, auntie: { tunic: '#4f8f78', trim: '#e6bb58', scarf: '#f0dfba' }, girl: { tunic: '#d9648c', trim: '#7b3a78', scarf: '#f3c84c', scale: 0.72 },
+    kid: { tunic: '#5fb0c9', trim: '#2b5c86', cap: '#d9c7a0', scale: 0.8 }, baker: { tunic: '#f6efe0', trim: '#c8402f', cap: '#fbf6ea', beard: '#4a3330', apron: '#fffaf0' }, seller: { tunic: '#8573b8', trim: '#4a3a78', cap: '#5a4438', beard: '#5b4034' },
     farmer: { tunic: '#b7794a', trim: '#6d3b2c', cap: '#c9b79c' }, woman: { tunic: '#c8573a', trim: '#6b2036', scarf: '#bfe0dc' },
   };
   const AT = { // x, y, z, facing
@@ -262,6 +262,7 @@ export function makeChapters(c) {
       if (d < 4.2 && LINES[g.id]) once(g.id, LINES[g.id], 5);
     }
     if (G.ch === 1 || G.final) return;
+    if (G.ch === 8) { boy.root.visible = spool.visible = false; return; } // Omid has his body back
     const b = boy.root, flying = ['fly', 'bloom', 'duel'].includes(G.state);
     if (G.ch === 2) {
       if (ride >= 0) ride += dt; const z = -2.15 - Math.max(ride, 0) * 6; b.visible = z > -17; b.position.set(Math.min(0, -0.95 + Math.max(ride, 0)), 0.62, z); b.rotation.y = Math.PI; boy.animate(dt, t, { holding: true, sit: 1 });
